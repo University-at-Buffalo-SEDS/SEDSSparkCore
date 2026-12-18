@@ -1,0 +1,18 @@
+# Copy into a board repository as cmake/sparkcore_fetch.cmake and include it
+# from the hardware test's CMakeLists.txt before sparkcore_add_hwtest().
+# Pin a release tag (or its commit), never a branch. Sets SPARKCORE_DIR.
+include(FetchContent)
+if(POLICY CMP0169)
+    cmake_policy(SET CMP0169 OLD)
+endif()
+FetchContent_Declare(
+    sedssparkcore
+    GIT_REPOSITORY https://github.com/University-at-Buffalo-SEDS/SEDSSparkCore.git
+    GIT_TAG v0.1.0
+    GIT_SHALLOW FALSE)
+FetchContent_GetProperties(sedssparkcore)
+if(NOT sedssparkcore_POPULATED)
+    FetchContent_Populate(sedssparkcore)
+endif()
+set(SPARKCORE_DIR "${sedssparkcore_SOURCE_DIR}")
+include("${SPARKCORE_DIR}/cmake/sparkcore.cmake")

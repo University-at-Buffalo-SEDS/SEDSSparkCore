@@ -1,0 +1,11 @@
+build/
+build-*/
+runs/
+.DS_Store
+.idea/
+*.bin
+*.elf
+*.a
+*.so
+__pycache__/
+.pytest_cache/

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "name": "Thermocouple U535",
+  "project": "TC-SparkCore",
+  "mcu": "STM32U535",
+  "device_id": "0x455",
+  "flash_address": "0x08000000",
+  "flash_note": "Skeleton port: the first 64 KiB of flash, like Thermocouple-prototype's own HwTest. It replaces the bootloader and the start of slot A until the board's ./build.py flash puts them back.",
+  "power_note": "Power as Thermocouple-prototype/docs/hardware-tests.md says.",
+  "silence_help": "Nothing from the board: check its power and the SWD wires.",
+  "openocd": {"interface": "interface/stlink.cfg", "target": "target/stm32u5x.cfg", "cpu": "stm32u5x.cpu"},
+  "swd_link_base": "0x20000400",
+  "skeleton": "Validates the SparkCore port API on a Cortex-M33. Runs on the reset clock (MSIS 4 MHz) with CMSIS registers only; the board's real tests (lse, adc, supply, input, cj, gpio, usb) stay in Thermocouple-prototype/HwTest until the board moves.",
+  "tests": [
+    {"name": "mcu", "what": "MCU ID, flash size, unique ID, SRAM march",
+     "help": "Device ID 0x455, flash size, unique ID, and a march over the free SRAM."},
+    {"name": "can", "what": "CAN transceiver echo (pins only)",
+     "help": "Drives FDCAN1 TX as a GPIO and checks the transceiver echoes it on RX. On this board TX and RX are crossed (PB8/PB9 roles swapped)."}
+  ],
+  "buses": [],
+  "benchmarks": [
+    {"name": "cpu", "help": "SparkMark integer score, per second and per MHz."},
+    {"name": "memory", "help": "Read, write and exec speed of SRAM, SRAM4 and internal flash (with and without the ICACHE)."},
+    {"name": "crypto", "help": "Software SHA-256, AES-128 and CRC-32 (the HASH unit is not hooked up in the skeleton)."},
+    {"name": "math", "help": "Float FIR, biquad and FFT; Q15 dot product."},
+    {"name": "irq", "help": "Interrupt latency from a software-triggered line (FMAC, unused)."}
+  ]
+}

@@ -1,0 +1,89 @@
+# H7 Prototype: SparkCore reference port
+
+The hardware test firmware of the H7 Prototype board (STM32H735) on SparkCore.
+It has the same tests as H7-Prototype's `HwTest/` and prints the same lines;
+this directory is what `H7-Prototype/HwTest/` will contain once the board
+moves onto SparkCore (the board is not moved by this repository).
+
+## Power
+
+Power the board through **J13 (XT30) with 6 to 8.4 V, never above 10 V**: the
+surge clamp D13 conducts just above 11 V. USB does not supply the board.
+
+## Why the port lives here
+
+SparkCore is new and its port API should change together with its reference
+port until it settles, so the H7 port is kept and tested in this repository.
+It builds against an H7-Prototype checkout (`H7_ROOT`) for the board's
+generated CubeMX code, HAL, start-up file, `Bootloader/memory_bus.c` and
+toolchain file, and fetches LaunchCore at the same pinned commit as
+H7-Prototype (v3.2.0). Nothing in H7-Prototype is changed. When the board
+moves, these files go to `H7-Prototype/HwTest/`, `H7_ROOT` becomes the
+repository itself and SparkCore comes in by FetchContent at a pinned tag
+(`cmake/sparkcore_fetch.cmake.example`).
+
+## Build
+
+```sh
+cmake -S boards/h7-prototype -B build/h7 -G Ninja \
+      -DH7_ROOT=/path/to/H7-Prototype \
+      -DCMAKE_TOOLCHAIN_FILE=/path/to/H7-Prototype/cmake/gcc-arm-none-eabi.cmake \
+      "-DSPARKCORE_TESTS=h7;rtc;ram;flash;adc;dac;sd;can;header;leds;usb;uart;loop" \
+      "-DSPARKCORE_BENCHMARKS="
+cmake --build build/h7
+```
+
+The image goes into internal flash sector 0 (128 KiB) in place of the
+bootloader; settings, the provisioning record and the HyperFlash slots stay.
+Put the bootloader back with H7-Prototype's `./build.py flash --stage bootloader`.
+
+All 14 tests together are about 104 KiB. All tests plus all nine benchmarks do
+not fit in the sector (about 138 KiB), so a benchmark image carries the tests
+the benchmarks rely on, e.g. `h7;ram;flash;adc;sd` with every benchmark
+(about 120 KiB). Benchmarks run only when every test in the image passed.
+
+## Tests
+
+| test | what | sweep (most the hardware supports) |
+|---|---|---|
+| h7 | MCU ID, supply, internal RAM, CRC/HASH/AES at each core clock, RNG, temperature | core clock 50 to 520 MHz; 550 MHz only when CPUFREQ_BOOST is already set (read, never written) |
+| rtc | 32.768 kHz crystal against the 25 MHz oscillator | |
+| ram | HyperRAM: data/address lines, all 64 MiB | 13 to 166.25 MHz (rated 100; above that the limit) |
+| flash | HyperFlash: ID, erase, program, verify the unused test sector | 13 to 166.25 MHz |
+| adc | VREF+ (REF3430, measured; VREFBUF never used), 3V3, input buffers, timer + DMA | 1 to 80 kHz 4-input scans |
+| dac | DAC pins, DAC2 amplifier, DMA | 10 kS/s to 1 MS/s |
+| sd | micro-SD read 1 MiB, write/verify/restore the last 4 KiB | 5 to 50 MHz |
+| can | transceiver echo, controller loopback, frames on the bus | data phase 500 kbit/s to 5 Mbit/s |
+| header | P3 GPIOs: shorts to GND/3V3 and to each other | |
+| leds | gate nets, each colour blinks once | |
+| led-fun | light show (only when named) | |
+| usb | enumeration by a computer (needs a cable to J12) | |
+| uart | UART4 loop-back (needs a jumper on J10 1-2) | 115200 baud to 16.25 Mbaud |
+| loop | DAC through the output and input buffers into the ADC (needs wires) | |
+
+## Benchmarks and their hooks
+
+`src/bench_port.c`: memory regions ITCM, DTCM, the free part of AXI SRAM,
+SRAM1/2, internal flash, HyperRAM (requires ram) and HyperFlash XIP (requires
+flash; the exec kernel goes into the flash test's sector and is erased again);
+HASH, CRYP and CRC against software; LaunchCore's Ed25519 check; DMA1
+memory-to-memory; ADC capture by TIM6 + ADC1 + DMA at 320 kS/s (requires
+adc); SD blocks below the sd test's own (requires sd); the SAI4 interrupt line
+for latency. The HwTest image does not link SEDSnet, so `frame` skips.
+
+## What came from H7-Prototype's HwTest, what is new
+
+| from HwTest (now generic in SparkCore) | stays here (board-specific) |
+|---|---|
+| runner, report block, watchdog resume, summary (`main.c`) | `port.c`: clocks, MPU, caches, watchdog, LED status, USART2 |
+| reporting calls, sweep bookkeeping | the tests' hardware code in `test_*.c` |
+| fault analysis (`hwt_pure.c`) | pins, rates and limits of each bus |
+| memory march and bus lines | HyperBus clocking and trials |
+| P3 shorts, CAN echo, UART loop, LED blink and show | P3 pin list, CAN timing, UART4 set-up, LED pins and gate nets |
+| SWD link (`Bootloader/swd_link.c`) | its address (board.json) |
+| host monitor and TUI (`tools/hwtest*.py`, `swd_link.py`) | descriptions, needs, timeouts (board.json) |
+
+Output differences against HwTest: a `HWTEST BOARD:` line after the start
+line; `all LEDs together` instead of `all three LEDs together` in the leds
+test; a sweep table that does not rise to the board's maximum now fails its
+test before any access (it cannot happen with the tables here).
