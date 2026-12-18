@@ -16,7 +16,7 @@ class Repo(unittest.TestCase):
         self.assertIn(f"## {version}", (ROOT / "CHANGELOG.md").read_text())
 
     def test_docs_exist(self):
-        for name in ("porting", "protocol", "modules", "benchmarks", "host-tools", "safety"):
+        for name in ("porting", "protocol", "modules", "benchmarks", "host-tools", "safety", "hardware-tests"):
             self.assertTrue((ROOT / "docs" / f"{name}.md").is_file(), name)
         for board in (ROOT / "boards").iterdir():
             self.assertTrue((board / "README.md").is_file(), board.name)

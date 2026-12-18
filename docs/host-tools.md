@@ -23,6 +23,8 @@ tools/sparkcore.py flash   --board ... build/h7/H7-HwTest.bin [--connect "port=S
 - `flash` writes the image at the manifest's `flash_address` with
   STM32_Programmer_CLI and verifies it; it refuses option-byte and
   read-protection arguments (docs/safety.md).
+  The test image overwrites the bootloader and part of the application
+  area: reflash the board normally afterwards (docs/hardware-tests.md).
 
 ## Links
 

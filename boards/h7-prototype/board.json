@@ -5,7 +5,7 @@
   "mcu": "STM32H735IGK6",
   "device_id": "0x483",
   "flash_address": "0x08000000",
-  "flash_note": "This replaces the bootloader in internal flash sector 0. Settings, the provisioning record and the HyperFlash slots stay. Put the bootloader back with ./build.py flash --stage bootloader.",
+  "flash_note": "The test image takes the first two internal flash sectors (256 KiB): it overwrites the bootloader and the start of the internal application area. Afterwards reflash the board normally over SWD, bootloader included (H7-Prototype ./build.py flash).",
   "power_note": "Power the board through J13 (XT30) with 6 to 8.4 V. Never above 10 V: the surge clamp D13 conducts just above 11 V. USB does not supply the board.",
   "silence_help": "Nothing from the board: check power on J13 (6 to 8.4 V, never above 10 V) and the SWD wires (P6: 2 SWDIO, 3 SWCLK; P5: 3 GND).",
   "openocd": {"interface": "interface/stlink.cfg", "target": "target/stm32h7x.cfg", "cpu": "stm32h7x.cpu0"},

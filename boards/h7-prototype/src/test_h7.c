@@ -103,12 +103,13 @@ static void test_rng(void)
     spk_check(ok && a != b, "RNG: 0x%08lX, 0x%08lX", (unsigned long)a, (unsigned long)b);
 }
 
-/* This image, read from internal flash past the caches. */
+/* This image's flash region (hwtest.ld), read from internal flash past the caches. */
+extern const uint32_t __spk_flash_start[], __spk_flash_end[];
 static uint32_t image_sum(void)
 {
     uint32_t sum = 0;
     SCB_CleanInvalidateDCache();
-    for (uint32_t a = 0x08000000u; a < 0x08020000u; a += 4u) sum = (sum << 1 | sum >> 31) ^ *(const volatile uint32_t *)a;
+    for (uint32_t a = (uint32_t)__spk_flash_start; a < (uint32_t)__spk_flash_end; a += 4u) sum = (sum << 1 | sum >> 31) ^ *(const volatile uint32_t *)a;
     return sum;
 }
 

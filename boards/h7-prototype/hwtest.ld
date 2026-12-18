@@ -1,15 +1,23 @@
-/* Hardware test firmware: internal flash sector 0 only (it replaces the
- * bootloader until ./build.py flash puts it back), so metadata, settings and
- * the provisioning record in the other sectors survive. Data and stack in AXI
+/* Hardware test firmware: the first internal flash sectors (128 KiB each),
+ * enough for every test and benchmark. It overwrites the bootloader and the
+ * start of the internal application area; the board needs a normal full SWD
+ * reflash (bootloader included) afterwards. Data and stack in AXI
  * SRAM; the top 8 KiB of DTCM carry the report to an ST-Link (SparkCore swd_link.h, board.json swd_link_base);
  * ITCM, the rest of DTCM and SRAM1-4 stay free for the h7 test and DMA buffers. */
 ENTRY(Reset_Handler)
 MEMORY
 {
-  FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = 128K
+  FLASH (rx)  : ORIGIN = 0x08000000, LENGTH = 256K /* 2 sectors; keep whole sectors */
   RAM   (rwx) : ORIGIN = 0x24000000, LENGTH = 320K
 }
 _estack = ORIGIN(RAM) + LENGTH(RAM);
+__spk_flash_start = ORIGIN(FLASH);
+__spk_flash_end = ORIGIN(FLASH) + LENGTH(FLASH);
+/* Scratch the tests and benchmarks write: the HyperFlash test sector (flash
+ * test, memory benchmark exec kernel). Same values as test_memory.c
+ * (FLASH_MAP + FLASH_TEST_OFFSET, FLASH_SECTOR; tests/test_ports.py checks). */
+__spk_scratch_start = 0x93000000;
+__spk_scratch_end = 0x93000000 + 0x40000;
 _Min_Heap_Size = 0x1000;
 _Min_Stack_Size = 0x4000;
 SECTIONS
@@ -30,3 +38,9 @@ SECTIONS
   ._stack (NOLOAD) : { . = . + _Min_Stack_Size; . = ALIGN(8); } >RAM
   .ARM.attributes 0 : { *(.ARM.attributes) }
 }
+__spk_image_end = LOADADDR(.data) + SIZEOF(.data);
+ASSERT(LENGTH(FLASH) % 0x20000 == 0, "the test image must be a whole number of 128 KiB sectors")
+ASSERT(__spk_flash_end <= 0x08100000, "the test image is larger than the internal flash")
+ASSERT(__spk_image_end <= __spk_flash_end, "the test image does not fit its flash region")
+ASSERT(__spk_scratch_end <= __spk_flash_start || __spk_scratch_start >= __spk_flash_end,
+       "the test image overlaps the sectors the tests write")

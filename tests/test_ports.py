@@ -101,6 +101,57 @@ class H7Sweeps(unittest.TestCase):
         self.assertRegex(text, r"\.max_rate = boost \? khz\[CLOCK_STEPS - 1u\] : FIRMWARE_KHZ")
 
 
+class H7FlashLayout(unittest.TestCase):
+    """The test image is whole 128 KiB sectors of internal flash, and the
+    sectors the tests write (HyperFlash test sector) are outside it, in the
+    linker script and in the C sources alike."""
+
+    SECTOR = 128 * 1024
+
+    def setUp(self):
+        self.ld = (H7_BOARD / "hwtest.ld").read_text()
+
+    def ld_number(self, name):
+        m = re.search(r"\b" + name + r" = (0x[0-9A-Fa-f]+)(?: \+ (0x[0-9A-Fa-f]+))?;", self.ld)
+        self.assertTrue(m, name)
+        return int(m.group(1), 16) + (int(m.group(2), 16) if m.group(2) else 0)
+
+    def flash_region(self):
+        m = re.search(r"FLASH \(rx\)\s*: ORIGIN = (0x[0-9A-Fa-f]+), LENGTH = (\d+)K", self.ld)
+        return int(m.group(1), 16), int(m.group(2)) * 1024
+
+    def test_whole_sectors_that_fit(self):
+        origin, length = self.flash_region()
+        self.assertEqual(origin, 0x08000000)
+        self.assertEqual(length % self.SECTOR, 0)
+        self.assertLessEqual(origin + length, 0x08100000, "STM32H735: 1 MiB of internal flash")
+        self.assertGreaterEqual(length, 2 * self.SECTOR, "room for every test and benchmark (about 138 KiB)")
+
+    def test_scratch_outside_the_image(self):
+        origin, length = self.flash_region()
+        start, end = self.ld_number("__spk_scratch_start"), self.ld_number("__spk_scratch_end")
+        self.assertTrue(end <= origin or start >= origin + length)
+        mem = (H7_BOARD / "src" / "test_memory.c").read_text()
+        flash_map = int(re.search(r"#define FLASH_MAP (0x[0-9A-F]+)u", mem).group(1), 16)
+        offset = int(re.search(r"#define FLASH_TEST_OFFSET (0x[0-9A-F]+)u", mem).group(1), 16)
+        sector = int(re.search(r"#define FLASH_SECTOR (0x[0-9A-F]+)u", mem).group(1), 16)
+        self.assertEqual((start, end), (flash_map + offset, flash_map + offset + sector),
+                         "hwtest.ld and test_memory.c name the same scratch sector")
+        self.assertIn("FLASH_TEST_OFFSET", (H7_BOARD / "src" / "test_memory.c").read_text().split("h7_flash_bench_place")[1],
+                      "the exec benchmark writes the same sector")
+
+    def test_link_time_checks(self):
+        for needle in ("ASSERT(LENGTH(FLASH) % 0x20000 == 0", "ASSERT(__spk_image_end <= __spk_flash_end",
+                       "ASSERT(__spk_flash_end <= 0x08100000",
+                       "ASSERT(__spk_scratch_end <= __spk_flash_start || __spk_scratch_start >= __spk_flash_end"):
+            self.assertIn(needle, self.ld)
+
+    def test_image_users_follow_the_region(self):
+        self.assertIn("__spk_flash_end", (H7_BOARD / "src" / "test_h7.c").read_text())
+        self.assertIn("__spk_flash_end", (H7_BOARD / "src" / "bench_port.c").read_text())
+        self.assertNotIn("0x08020000", (H7_BOARD / "src" / "test_h7.c").read_text())
+
+
 class H7Clock(unittest.TestCase):
     def test_pll2_matches_cubemx(self):
         root = Path(os.environ.get("H7_ROOT", ROOT.parent / "H7-Prototype"))

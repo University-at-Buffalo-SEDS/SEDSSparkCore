@@ -10,6 +10,9 @@ cmake_minimum_required(VERSION 3.22)
 #         -DCMAKE_TOOLCHAIN_FILE=/path/to/H7-Prototype/cmake/gcc-arm-none-eabi.cmake \
 #         "-DSPARKCORE_TESTS=h7;ram;flash" "-DSPARKCORE_BENCHMARKS=cpu;memory"
 #
+# The image takes the first internal flash sectors (hwtest.ld) and overwrites
+# the bootloader: reflash the board normally afterwards.
+#
 # Inside H7-Prototype (after the move) H7_ROOT is the repository and SparkCore
 # comes from FetchContent at a pinned tag (cmake/sparkcore_fetch.cmake.example).
 

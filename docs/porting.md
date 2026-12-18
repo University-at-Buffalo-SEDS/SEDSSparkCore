@@ -141,7 +141,7 @@ runner owns it; the board only places it.
 | DMA, ADC, storage | DMA1 mem2mem, TIM6/ADC1/DMA, SD card | none |
 | bench IRQ line | SAI4 (unused) | FMAC (unused) |
 | tests | h7 rtc ram flash adc dac sd can header leds led-fun usb uart loop | mcu, can (echo only) |
-| test image | internal flash sector 0 (128 KiB) | first 64 KiB of flash |
+| test image | first two internal flash sectors (256 KiB); overwrites the bootloader | first 64 KiB of flash; overwrites the bootloader |
 
 What the Thermocouple board still needs for a full port is in
 `boards/thermocouple-u535/README.md`.
@@ -155,3 +155,13 @@ What the Thermocouple board still needs for a full port is in
 - Sweep every bus from its slowest step to the most the hardware supports, and
   put that maximum in `board.json`.
 - A test that changes a clock puts it back before it returns, also on failure.
+
+## The test image in flash
+
+The test image is temporary: it may overwrite the bootloader and the
+application area, and the board needs a normal full reflash (bootloader
+included) after testing. Give it as much internal flash as it needs, in whole
+sectors, and keep the sectors the tests themselves write (the H7's HyperFlash
+test sector) outside it. The H7 linker script shows how: its flash region is
+two 128 KiB sectors, and `ASSERT`s stop the link when the image does not fit,
+the region is not whole sectors, or it overlaps the scratch sectors.

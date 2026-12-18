@@ -20,6 +20,10 @@ First version, made from H7-Prototype's HwTest.
 - Host tool: live view with per-pane scrolling and mouse wheel, plain monitor,
   saved runs as text and JSON, view and compare, log import, simulation,
   build and flash (never option bytes).
+- H7 test image in the first two internal flash sectors (256 KiB), enough for
+  all tests and benchmarks; link-time checks that it is whole sectors, fits,
+  and stays clear of the sectors the tests write. The test image overwrites
+  the bootloader; boards are reflashed normally afterwards.
 - Boards: H7 Prototype (reference port, same tests as its HwTest),
   Thermocouple U535 (skeleton port for the Cortex-M33).
 - Host tests: native C logic and benchmark reference code, SWD link firmware

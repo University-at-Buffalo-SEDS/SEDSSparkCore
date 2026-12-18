@@ -15,9 +15,11 @@
 
 /* ------------------------------------------------------------------ memory regions */
 
-extern uint32_t __hwt_free_ram, _estack; /* hwtest.ld */
+extern uint32_t __hwt_free_ram, _estack;                  /* hwtest.ld */
+extern const uint32_t __spk_flash_start[], __spk_flash_end[]; /* the image's sectors */
 
 static bool axi_prepare(void);
+static bool iflash_prepare(void);
 
 /* ITCM, DTCM (up to the SWD link), the free part of AXI SRAM (set below),
  * SRAM1/2 (DMA buffers, not cached, no exec by the MPU), internal flash (this
@@ -27,7 +29,7 @@ spk_mem_region_t g_h7_regions[] = {
     {"DTCM", 0x20000000u, 64u * 1024u, SPK_MEM_READ | SPK_MEM_WRITE, NULL, NULL, NULL, NULL},
     {"AXI SRAM", 0x24000000u, 0u, SPK_MEM_READ | SPK_MEM_WRITE | SPK_MEM_EXEC, NULL, axi_prepare, NULL, NULL},
     {"SRAM1/2", 0x30000000u, 32u * 1024u, SPK_MEM_READ | SPK_MEM_WRITE, NULL, NULL, NULL, NULL},
-    {"internal flash", 0x08000000u, 128u * 1024u, SPK_MEM_READ | SPK_MEM_EXEC, NULL, NULL, NULL, NULL},
+    {"internal flash", 0x08000000u, 0u, SPK_MEM_READ | SPK_MEM_EXEC, NULL, iflash_prepare, NULL, NULL},
     {"HyperRAM", 0x70000000u, 1024u * 1024u, SPK_MEM_READ | SPK_MEM_WRITE | SPK_MEM_EXEC, "ram", h7_ram_bench_prepare,
      h7_ram_bench_finish, NULL},
     {"HyperFlash", 0x90000000u, 1024u * 1024u, SPK_MEM_READ | SPK_MEM_EXEC, "flash", h7_flash_bench_prepare,
@@ -44,6 +46,14 @@ static bool axi_prepare(void)
     if (top <= base + 4096u) return false;
     g_h7_regions[2].base = base;
     g_h7_regions[2].size = (top - base > 64u * 1024u ? 64u * 1024u : top - base) & ~31u;
+    return true;
+}
+
+/* This image's own flash sectors (read only; the exec kernel is in them). */
+static bool iflash_prepare(void)
+{
+    g_h7_regions[4].base = (uint32_t)__spk_flash_start;
+    g_h7_regions[4].size = (uint32_t)__spk_flash_end - (uint32_t)__spk_flash_start;
     return true;
 }
 

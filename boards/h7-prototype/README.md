@@ -33,14 +33,20 @@ cmake -S boards/h7-prototype -B build/h7 -G Ninja \
 cmake --build build/h7
 ```
 
-The image goes into internal flash sector 0 (128 KiB) in place of the
-bootloader; settings, the provisioning record and the HyperFlash slots stay.
-Put the bootloader back with H7-Prototype's `./build.py flash --stage bootloader`.
+The image goes into the first two internal flash sectors (256 KiB, see
+`hwtest.ld`), enough for all 14 tests and all nine benchmarks (about 138 KiB).
+It **overwrites the bootloader and the start of the internal application
+area**, so after testing the board needs a normal full reflash over SWD,
+bootloader included (H7-Prototype's `./build.py flash`). The HyperFlash
+firmware slots are not touched by the image.
 
-All 14 tests together are about 104 KiB. All tests plus all nine benchmarks do
-not fit in the sector (about 138 KiB), so a benchmark image carries the tests
-the benchmarks rely on, e.g. `h7;ram;flash;adc;sd` with every benchmark
-(about 120 KiB). Benchmarks run only when every test in the image passed.
+The flash region stays a whole number of 128 KiB sectors. Link-time
+assertions in `hwtest.ld` stop the build when the image does not fit, when the
+region is not whole sectors or larger than the internal flash, or when it
+would overlap the scratch sector the flash test and the HyperFlash exec
+benchmark write (HyperFlash 0x93000000, 256 KiB); `tests/test_ports.py`
+checks the same against the C sources. Benchmarks run only when every test in
+the image passed.
 
 ## Tests
 
