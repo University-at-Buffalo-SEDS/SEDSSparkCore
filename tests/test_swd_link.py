@@ -161,6 +161,24 @@ class TwoChannelLayout(unittest.TestCase):
         self.assertIsNone(link.parse_layout(0, b"SEGGER RTT\0\0\0\0\0\0" + struct.pack("<2I", 0, 1) + bytes(48)))
         self.assertIsNone(link.parse_layout(0, b"SEGGER XXX\0\0\0\0\0\0" + struct.pack("<2I", 1, 1) + bytes(48)))
 
+    def test_rings_must_lie_in_the_window(self):
+        """up_buf/down_buf come from target RAM: the host only uses rings inside
+        [base, base + swd_link_size) and never lets them overlap."""
+        base = 0x20000000
+
+        def block(up, up_size, down, down_size):
+            desc = lambda buf, size: struct.pack("<6I", 0, buf, size, 0, 0, 0)
+            return b"SEGGER RTT\0\0\0\0\0\0" + struct.pack("<2I", 1, 1) + desc(up, up_size) + desc(down, down_size)
+
+        self.assertIsNotNone(link.parse_layout(base, block(base + 0x100, 1024, base + 0x500, 64)))
+        for up, down in ((0x24000000, base + 0x500),        # far away
+                         (base + 0x100, base + 0x1FF0),     # down ring runs past the window
+                         (base + 0x10, base + 0x500),       # over the control block
+                         (base - 0x400, base + 0x500),      # below the base
+                         (base + 0x100, base + 0x200)):     # rings overlap
+            self.assertIsNone(link.parse_layout(base, block(up, 1024, down, 64)), (hex(up), hex(down)))
+        self.assertIsNotNone(link.parse_layout(base, block(base + 0x100, 1024, base + 0x1FF0, 64), window=0x4000))
+
 
 class OpenOcdCommand(unittest.TestCase):
     def test_from_the_manifest(self):

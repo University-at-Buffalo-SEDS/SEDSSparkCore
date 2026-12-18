@@ -10,8 +10,10 @@ cmake_minimum_required(VERSION 3.22)
 #         -DCMAKE_TOOLCHAIN_FILE=/path/to/H7-Prototype/cmake/gcc-arm-none-eabi.cmake \
 #         "-DSPARKCORE_TESTS=h7;ram;flash" "-DSPARKCORE_BENCHMARKS=cpu;memory"
 #
-# The image takes the first internal flash sectors (hwtest.ld) and overwrites
-# the bootloader: reflash the board normally afterwards.
+# The image takes the first two internal flash sectors (hwtest.ld): it erases
+# the bootloader and LaunchCore metadata copy 0 (0x08020000); persist
+# (0x08060000) and provisioning (0x080C0000) stay. Afterwards a FULL
+# ./build.py flash in H7-Prototype (not --stage bootloader or --stage app).
 #
 # Inside H7-Prototype (after the move) H7_ROOT is the repository and SparkCore
 # comes from FetchContent at a pinned tag (cmake/sparkcore_fetch.cmake.example).

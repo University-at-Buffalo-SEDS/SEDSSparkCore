@@ -22,8 +22,9 @@ First version, made from H7-Prototype's HwTest.
   build and flash (never option bytes).
 - H7 test image in the first two internal flash sectors (256 KiB), enough for
   all tests and benchmarks; link-time checks that it is whole sectors, fits,
-  and stays clear of the sectors the tests write. The test image overwrites
-  the bootloader; boards are reflashed normally afterwards.
+  and that the HyperFlash test sector is past slot B and inside the chip. The
+  test image erases the bootloader and LaunchCore metadata copy 0; persist and
+  provisioning stay; a FULL `./build.py flash` is needed afterwards.
 - Boards: H7 Prototype (reference port, same tests as its HwTest),
   Thermocouple U535 (skeleton port for the Cortex-M33).
 - Host tests: native C logic and benchmark reference code, SWD link firmware

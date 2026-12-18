@@ -248,11 +248,27 @@ void spk_hardfault_handler(void)
 
 /* ------------------------------------------------------------------ runner */
 
-static bool in_image(const char *name, size_t len)
+/* Tests that passed since this boot: plain RAM (cleared at every reset, not
+ * .noinit), so after a watchdog reset a benchmark does not use hardware that
+ * a test set up before the reset. */
+static uint32_t s_ran_this_boot;
+
+static int test_index(const char *name, size_t len)
 {
     for (unsigned i = 0; i < B->test_count; ++i)
-        if (strlen(B->tests[i].name) == len && strncmp(B->tests[i].name, name, len) == 0) return true;
-    return false;
+        if (strlen(B->tests[i].name) == len && strncmp(B->tests[i].name, name, len) == 0) return (int)i;
+    return -1;
+}
+
+static bool in_image(const char *name, size_t len)
+{
+    return test_index(name, len) >= 0;
+}
+
+static bool ran_this_boot(const char *name, size_t len)
+{
+    const int i = test_index(name, len);
+    return i >= 0 && i < 32 && (s_ran_this_boot & (1u << i)) != 0u;
 }
 
 bool spk_test_in_image(const char *name)
@@ -260,14 +276,21 @@ bool spk_test_in_image(const char *name)
     return in_image(name, strlen(name));
 }
 
-/* NULL when every test the benchmark needs is in this image, else the first missing one. */
-static const char *missing_test(const char *requires, char *out, size_t cap)
+bool spk_test_ran(const char *name)
+{
+    return ran_this_boot(name, strlen(name));
+}
+
+/* NULL when every test the benchmark needs passed in this boot, else the
+ * first one that did not (*in: whether it is in the image at all). */
+static const char *missing_test(const char *requires, char *out, size_t cap, bool *in)
 {
     for (const char *p = requires; p != NULL && *p != '\0';) {
-        while (*p == ' ') ++p;
+        while (*p == ' ' || *p == ',') ++p;
         const char *end = p;
-        while (*end != '\0' && *end != ' ') ++end;
-        if (end > p && !in_image(p, (size_t)(end - p))) {
+        while (*end != '\0' && *end != ' ' && *end != ',') ++end;
+        if (end > p && !ran_this_boot(p, (size_t)(end - p))) {
+            *in = in_image(p, (size_t)(end - p));
             const size_t n = (size_t)(end - p) < cap - 1u ? (size_t)(end - p) : cap - 1u;
             memcpy(out, p, n);
             out[n] = '\0';
@@ -306,9 +329,14 @@ static void run_benches(unsigned first)
         spk_printf("\r\n[bench %s] %s\r\n", bench->name, bench->what);
         const uint32_t start = OPS->millis();
         char missing[24];
-        if (missing_test(bench->requires, missing, sizeof(missing)) != NULL)
-            spk_skip("needs test '%s' in the same run (it sets the hardware up)", missing);
-        else
+        bool in = false;
+        if (missing_test(bench->requires, missing, sizeof(missing), &in) != NULL) {
+            if (in)
+                spk_skip("needs test '%s' to have passed since this boot (it sets the hardware up); "
+                         "it ran before a reset", missing);
+            else
+                spk_skip("needs test '%s' in the same run (it sets the hardware up)", missing);
+        } else
             bench->run();
         const uint8_t result = s_failed ? SPK_FAIL : s_skipped ? SPK_SKIP : SPK_PASS;
         REPORT->bench_results[b] = result;
@@ -368,6 +396,7 @@ void spk_run(const spk_board_t *board)
         B->tests[i].run();
         const uint8_t result = s_failed ? SPK_FAIL : s_skipped ? SPK_SKIP : SPK_PASS;
         report_set(i, result);
+        if (result == SPK_PASS && i < 32u) s_ran_this_boot |= 1u << i;
         spk_printf("[%s] %s (%lu ms)\r\n", B->tests[i].name, spk_result_name(result),
                    (unsigned long)(OPS->millis() - start));
     }

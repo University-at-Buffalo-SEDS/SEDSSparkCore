@@ -21,10 +21,13 @@ tools/sparkcore.py flash   --board ... build/h7/H7-HwTest.bin [--connect "port=S
   The image on the board must have been built with the same tests.
 - Exit codes: 0 PASS, 1 FAIL, 3 INCOMPLETE, 4 no verdict, 2 usage.
 - `flash` writes the image at the manifest's `flash_address` with
-  STM32_Programmer_CLI and verifies it; it refuses option-byte and
-  read-protection arguments (docs/safety.md).
-  The test image overwrites the bootloader and part of the application
-  area: reflash the board normally afterwards (docs/hardware-tests.md).
+  STM32_Programmer_CLI and verifies it; it refuses option-byte,
+  read-protection and erase (`-e`, e.g. `-e all`) arguments (docs/safety.md).
+  The test image overwrites the bootloader and what follows it; on the H7
+  that is the bootloader and LaunchCore metadata copy 0 (0x08020000), while
+  persist (0x08060000) and provisioning (0x080C0000) stay. Afterwards a FULL
+  H7-Prototype `./build.py flash` is needed, not `--stage bootloader` or
+  `--stage app` (docs/hardware-tests.md).
 
 ## Links
 

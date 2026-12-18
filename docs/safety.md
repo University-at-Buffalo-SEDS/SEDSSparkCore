@@ -18,7 +18,8 @@ also search built images for the VREFBUF addresses.
 
 Nothing in SparkCore writes option bytes, not even "temporarily": no option
 key, no option control register, no HAL option-byte call, and the host tool's
-flash command refuses option-byte and read-protection arguments. The H7 core
+flash command refuses option-byte, read-protection and erase (`-e all`)
+arguments, so the provisioning record and persist sectors are never mass-erased. The H7 core
 clock sweep goes to 550 MHz only when CPUFREQ_BOOST is already set; the test
 reads `FLASH->OPTSR2_CUR` and otherwise stops at the firmware's 520 MHz with a
 LIMIT line. `tests/test_safety.py` checks the sources (only `OPTSR*_CUR`

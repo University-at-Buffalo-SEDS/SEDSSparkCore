@@ -10,12 +10,16 @@
    comes over SWD; every run is saved as text and JSON in `runs/`.
 5. **Reflash the board normally afterwards.** The test image is temporary: it
    takes as many internal flash sectors as it needs (H7 Prototype: the first
-   two, 256 KiB; Thermocouple U535: the first 64 KiB), and overwrites the
-   bootloader and the start of the application area. Put the board's firmware
-   back with its own full SWD flash, bootloader included (H7-Prototype:
-   `./build.py flash`).
+   two, 256 KiB; Thermocouple U535: the first 64 KiB) and overwrites the
+   bootloader and what follows it. On the H7 that is the bootloader (sector 0)
+   and LaunchCore metadata copy 0 (sector 1, 0x08020000); persist (0x08060000)
+   and the provisioning record (0x080C0000) stay. Put the board's firmware back
+   with a FULL flash: H7-Prototype `./build.py flash`, not `--stage bootloader`
+   or `--stage app`.
 
 What the tests write themselves is kept apart from the image: on the H7 the
 flash test and the HyperFlash exec benchmark use one HyperFlash test sector
 past both firmware slots (0x93000000, 256 KiB), which they erase again. The
-H7 linker script refuses to link an image that would overlap it.
+H7 linker script refuses to link when that sector is not past slot B or not
+inside the chip. The storage benchmark writes the 16 SD blocks below the sd
+test's last 4 KiB and puts them back; a power cut during it can lose them.

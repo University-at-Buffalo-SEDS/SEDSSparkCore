@@ -127,24 +127,42 @@ class H7FlashLayout(unittest.TestCase):
         self.assertLessEqual(origin + length, 0x08100000, "STM32H735: 1 MiB of internal flash")
         self.assertGreaterEqual(length, 2 * self.SECTOR, "room for every test and benchmark (about 138 KiB)")
 
-    def test_scratch_outside_the_image(self):
-        origin, length = self.flash_region()
+    def test_scratch_past_the_slots_and_inside_the_chip(self):
         start, end = self.ld_number("__spk_scratch_start"), self.ld_number("__spk_scratch_end")
-        self.assertTrue(end <= origin or start >= origin + length)
+        slot_b_end, chip_end = self.ld_number("__spk_hyperflash_slot_b_end"), self.ld_number("__spk_hyperflash_end")
+        self.assertGreaterEqual(start, slot_b_end)
+        self.assertLessEqual(end, chip_end)
         mem = (H7_BOARD / "src" / "test_memory.c").read_text()
         flash_map = int(re.search(r"#define FLASH_MAP (0x[0-9A-F]+)u", mem).group(1), 16)
         offset = int(re.search(r"#define FLASH_TEST_OFFSET (0x[0-9A-F]+)u", mem).group(1), 16)
         sector = int(re.search(r"#define FLASH_SECTOR (0x[0-9A-F]+)u", mem).group(1), 16)
         self.assertEqual((start, end), (flash_map + offset, flash_map + offset + sector),
                          "hwtest.ld and test_memory.c name the same scratch sector")
-        self.assertIn("FLASH_TEST_OFFSET", (H7_BOARD / "src" / "test_memory.c").read_text().split("h7_flash_bench_place")[1],
+        self.assertEqual(offset % sector, 0, "a whole HyperFlash sector")
+        self.assertIn("FLASH_TEST_OFFSET", mem.split("h7_flash_bench_place")[1],
                       "the exec benchmark writes the same sector")
 
-    def test_link_time_checks(self):
-        for needle in ("ASSERT(LENGTH(FLASH) % 0x20000 == 0", "ASSERT(__spk_image_end <= __spk_flash_end",
-                       "ASSERT(__spk_flash_end <= 0x08100000",
-                       "ASSERT(__spk_scratch_end <= __spk_flash_start || __spk_scratch_start >= __spk_flash_end"):
-            self.assertIn(needle, self.ld)
+    def test_against_the_board_config(self):
+        """As H7-Prototype's tests/test_hwtest.py: the test sector lies past
+        slot B and inside the HyperFlash; the image ends where the board's
+        layout says it may (bootloader + metadata copy 0)."""
+        root = Path(os.environ.get("H7_ROOT", ROOT.parent / "H7-Prototype"))
+        config = root / "Bootloader" / "board_config.h"
+        if not config.is_file():
+            self.skipTest("no H7-Prototype checkout (H7_ROOT)")
+        text = config.read_text()
+        macro = lambda name: int(re.search(r"#define " + name + r" (0x[0-9A-Fa-f]+)u", text).group(1), 16)
+        slot_b_end = macro("BOARD_SLOT_B_BASE") + macro("BOARD_SLOT_B_SIZE")
+        self.assertEqual(self.ld_number("__spk_hyperflash_slot_b_end"), slot_b_end)
+        self.assertEqual(self.ld_number("__spk_hyperflash_end"), macro("BOARD_HYPERFLASH_BASE") + macro("BOARD_HYPERFLASH_BYTES"))
+        self.assertGreaterEqual(self.ld_number("__spk_scratch_start"), slot_b_end)
+        origin, length = self.flash_region()
+        self.assertEqual(length % macro("BOARD_INTERNAL_SECTOR_BYTES"), 0)
+        # What the docs promise stays: metadata copy 1, persist and provisioning.
+        for name in ("BOARD_METADATA1_BASE", "BOARD_PERSIST_BASE", "BOARD_PROVISION_BASE"):
+            self.assertGreaterEqual(macro(name), origin + length, name)
+        self.assertEqual(macro("BOARD_METADATA0_BASE"), 0x08020000)
+        self.assertLess(macro("BOARD_METADATA0_BASE"), origin + length, "the docs say metadata copy 0 is erased")
 
     def test_image_users_follow_the_region(self):
         self.assertIn("__spk_flash_end", (H7_BOARD / "src" / "test_h7.c").read_text())

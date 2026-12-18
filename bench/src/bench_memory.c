@@ -121,8 +121,8 @@ void spk_bench_memory(void)
     }
     for (unsigned i = 0; i < b->region_count; ++i) {
         const spk_mem_region_t *r = &b->regions[i];
-        if (r->requires != NULL && !spk_test_in_image(r->requires)) {
-            spk_info("%s: not measured, needs test '%s' in the same run", r->name, r->requires);
+        if (r->requires != NULL && !spk_test_ran(r->requires)) {
+            spk_info("%s: not measured, needs test '%s' to have passed since this boot", r->name, r->requires);
             continue;
         }
         spk_doing("%s: %lu KiB at 0x%08lX", r->name, (unsigned long)(r->size / 1024u), (unsigned long)r->base);

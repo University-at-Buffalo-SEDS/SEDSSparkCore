@@ -32,6 +32,7 @@ BEAT_S = 0.3
 LOST_AFTER_S = 20.0  # a stalled bus blocks SWD until the watchdog resets the board
 MAX_CHANNELS = 8
 MAX_RING = 1 << 16
+WINDOW = 0x2000  # the board reserves this much at swd_link_base (SPK_SWD_RESERVED)
 
 
 class SwdError(OSError):
@@ -153,9 +154,11 @@ class Layout:
         self.header = 24 + CHANNEL * (up_count + down_count) + 4
 
 
-def parse_layout(base: int, data: bytes) -> Optional[Layout]:
+def parse_layout(base: int, data: bytes, window: int = WINDOW) -> Optional[Layout]:
     """data: at least the first 24 bytes, then as much of the descriptors as
-    read. None when there is no valid block (yet)."""
+    read. None when there is no valid block (yet), or when a ring would lie
+    outside [base, base + window): the host never reads or writes RAM that is
+    not part of the link, whatever the target's RAM says."""
     if len(data) < 24 or data[:len(ID)] != ID:
         return None
     up_count, down_count = struct.unpack_from("<2I", data, 16)
@@ -168,16 +171,23 @@ def parse_layout(base: int, data: bytes) -> Optional[Layout]:
     _, down_buf, down_size, _, _, _ = struct.unpack_from("<6I", data, 24 + CHANNEL * up_count)
     if not (0 < up_size <= MAX_RING and 0 < down_size <= MAX_RING):
         return None
+    header = need + 4
+    for buf, size in ((up_buf, up_size), (down_buf, down_size)):
+        if buf < base + header or buf + size > base + window:
+            return None
+    if not (up_buf + up_size <= down_buf or down_buf + down_size <= up_buf):
+        return None
     return Layout(base, up_count, down_count, (up_buf, up_size), (down_buf, down_size))
 
 
 class SwdLink:
     port = "SWD"
 
-    def __init__(self, memory, base: int, timeout: float = 0.01, write_timeout: float = 3.0,
+    def __init__(self, memory, base: int, timeout: float = 0.01, write_timeout: float = 3.0, window: int = WINDOW,
                  silence_help: str = "Nothing from the board: check its power and the SWD wires.",
                  clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep):
         self.memory, self.base, self.timeout, self.write_timeout = memory, base, timeout, write_timeout
+        self.window = window
         self.silence_help = silence_help
         self.clock, self.sleep = clock, sleep
         self.buffer = b""
@@ -215,7 +225,7 @@ class SwdLink:
         set the rings up. Nothing is ever written to RAM that is not ours."""
         head = self._try(self.memory.read, self.base, 24 + CHANNEL * 2 * MAX_CHANNELS
                          if self.layout is None else self.layout.header)
-        layout = parse_layout(self.base, head or b"")
+        layout = parse_layout(self.base, head or b"", self.window)
         if layout is None:
             self.layout = None
             return None
@@ -302,7 +312,8 @@ def open_swd(manifest, connect: str = "", timeout: float = 0.01) -> SwdLink:
     if executable is None:
         raise SwdError("OpenOCD not found: install openocd, or set $OPENOCD")
     memory = OpenOcd(executable, manifest.openocd_interface, manifest.openocd_target, manifest.openocd_cpu, connect)
-    return SwdLink(memory, manifest.swd_link_base, timeout, silence_help=manifest.silence_help)
+    return SwdLink(memory, manifest.swd_link_base, timeout, window=manifest.swd_link_size,
+                   silence_help=manifest.silence_help)
 
 
 def open_uart(device: str, baud: int, timeout: float = 0.01):

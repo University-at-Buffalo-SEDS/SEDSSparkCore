@@ -58,6 +58,7 @@ class Manifest:
     openocd_target: str = ""
     openocd_cpu: str = ""
     swd_link_base: Optional[int] = None
+    swd_link_size: int = 0x2000  # RAM reserved for the link at swd_link_base
     uart_baud: int = 115200
     path: Optional[Path] = None
 
@@ -147,6 +148,7 @@ def parse(data: dict, path: Optional[Path] = None) -> Manifest:
         silence_help=data.get("silence_help", Manifest.__dataclass_fields__["silence_help"].default),
         openocd_interface=openocd.get("interface", "interface/stlink.cfg"), openocd_target=openocd.get("target", ""),
         openocd_cpu=openocd.get("cpu", ""), swd_link_base=_int(data.get("swd_link_base")),
+        swd_link_size=_int(data.get("swd_link_size")) or 0x2000,
         uart_baud=int(data.get("uart_baud", 115200)), path=path)
 
 

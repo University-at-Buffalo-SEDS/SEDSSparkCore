@@ -29,7 +29,7 @@ from .protocol import replay
 from .sim import SimPort, script
 
 PROGRAMMER = ("STM32_Programmer_CLI", "STM32ProgrammerCLI")
-FORBIDDEN_PROGRAMMER_ARGS = ("-ob", "-OB", "--optionbytes", "-rdu", "-lockRDP", "-unlockRDP")
+FORBIDDEN_PROGRAMMER_ARGS = ("-ob", "-OB", "--optionbytes", "-rdu", "-lockRDP", "-unlockRDP", "-e", "--erase")
 
 
 def _manifest(args):
@@ -138,7 +138,7 @@ def programmer_command(cli: str, connect: str, binary: str, address: int) -> lis
     option bytes: SparkCore does not touch them (docs/safety.md)."""
     parts = connect.split()
     if any(part.startswith(bad) for part in parts for bad in FORBIDDEN_PROGRAMMER_ARGS):
-        raise ValueError("option-byte and read-protection arguments are not allowed")
+        raise ValueError("option-byte, read-protection and erase arguments are not allowed (writing verifies itself)")
     return [cli, "-c", *parts, "-w", binary, f"0x{address:08X}", "-v", "-rst"]
 
 

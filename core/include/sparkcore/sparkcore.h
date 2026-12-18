@@ -40,6 +40,9 @@ void spk_fault_details(const spk_fault_t *f, bool bus8);
 void spk_alive(void);
 /* Is the test called name part of this image? */
 bool spk_test_in_image(const char *name);
+/* Did the test pass since this boot (not before a watchdog reset)? Benchmarks
+ * that use hardware a test sets up check this. */
+bool spk_test_ran(const char *name);
 uint32_t spk_millis(void);
 uint32_t spk_cycles(void);
 void spk_delay_us(uint32_t us);

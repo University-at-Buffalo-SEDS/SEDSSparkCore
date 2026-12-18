@@ -5,7 +5,7 @@
   "mcu": "STM32H735IGK6",
   "device_id": "0x483",
   "flash_address": "0x08000000",
-  "flash_note": "The test image takes the first two internal flash sectors (256 KiB): it overwrites the bootloader and the start of the internal application area. Afterwards reflash the board normally over SWD, bootloader included (H7-Prototype ./build.py flash).",
+  "flash_note": "The test image takes the first two internal flash sectors (256 KiB): it erases the bootloader (sector 0) and LaunchCore metadata copy 0 (sector 1, 0x08020000). Metadata copy 1, persist (0x08060000) and the provisioning record (0x080C0000) stay. Afterwards a FULL ./build.py flash in H7-Prototype is needed (not --stage bootloader or app).",
   "power_note": "Power the board through J13 (XT30) with 6 to 8.4 V. Never above 10 V: the surge clamp D13 conducts just above 11 V. USB does not supply the board.",
   "silence_help": "Nothing from the board: check power on J13 (6 to 8.4 V, never above 10 V) and the SWD wires (P6: 2 SWDIO, 3 SWCLK; P5: 3 GND).",
   "openocd": {"interface": "interface/stlink.cfg", "target": "target/stm32h7x.cfg", "cpu": "stm32h7x.cpu0"},
@@ -66,7 +66,7 @@
     {"name": "irq", "help": "Interrupt latency in cycles."},
     {"name": "dma", "help": "DMA1 memory-to-memory copy against memcpy."},
     {"name": "adc", "help": "TIM6 -> ADC1 -> DMA into a buffer at 80 kHz, then block statistics.", "requires": "adc"},
-    {"name": "storage", "help": "SD card write and read speed in the last 8 KiB (put back).", "requires": "sd"},
+    {"name": "storage", "help": "SD card write and read speed in the 16 blocks below the sd test's last 4 KiB (saved and put back; a power cut during it can lose them).", "requires": "sd"},
     {"name": "frame", "help": "SEDSnet frame encode/decode (needs a codec hook; the HwTest image has none)."}
   ]
 }

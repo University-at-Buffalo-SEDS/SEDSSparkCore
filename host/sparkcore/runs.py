@@ -126,10 +126,37 @@ def save(rec: dict, directory) -> tuple[Path, Path]:
     return json_path, text_path
 
 
+REQUIRED = {"board": str, "date": str, "verdict": str, "firmware": str, "tests": list, "benchmarks": list,
+            "lines": list}
+ITEM = {"name": str, "result": str, "values": list, "warnings": list, "checks": list}
+
+
 def load(path) -> dict:
-    rec = json.loads(Path(path).read_text())
+    """A saved run, checked enough that view and compare cannot trip over it."""
+    try:
+        rec = json.loads(Path(path).read_text())
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError(f"{path}: not a readable run file ({error})") from None
+    if not isinstance(rec, dict):
+        raise ValueError(f"{path}: not a run file (a JSON object is expected)")
     if rec.get("format") != FORMAT:
         raise ValueError(f"{path}: run format {rec.get('format')} is not {FORMAT}")
+    for key, kind in REQUIRED.items():
+        if not isinstance(rec.get(key), kind):
+            raise ValueError(f"{path}: run file incomplete: '{key}' missing or not a {kind.__name__}")
+    for group in ("tests", "benchmarks"):
+        for i, entry in enumerate(rec[group]):
+            if not isinstance(entry, dict):
+                raise ValueError(f"{path}: {group}[{i}] is not an object")
+            for key, kind in ITEM.items():
+                if not isinstance(entry.get(key), kind):
+                    raise ValueError(f"{path}: {group}[{i}] incomplete: '{key}' missing or not a {kind.__name__}")
+            for v in entry["values"]:
+                if not (isinstance(v, dict) and isinstance(v.get("name"), str) and
+                        isinstance(v.get("value"), (int, float)) and isinstance(v.get("unit"), str)):
+                    raise ValueError(f"{path}: {group}[{i}] has a malformed value")
+    if not all(isinstance(line, str) for line in rec["lines"]):
+        raise ValueError(f"{path}: 'lines' must be text")
     return rec
 
 

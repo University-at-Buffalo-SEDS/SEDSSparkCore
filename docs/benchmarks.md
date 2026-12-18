@@ -27,7 +27,7 @@ a few hundred milliseconds, so short kernels are not lost in the overhead.
 | `irq` | interrupt latency: cycles from a software pend (NVIC STIR) to the handler, min/avg/max of 1000 | `irq_number` | SAI4 line | FMAC line |
 | `dma` | memory-to-memory DMA against memcpy on the same buffers | `dma_copy` | DMA1 | - |
 | `adc` | ADC to buffer by DMA at the fastest rate (rate reached), then block statistics on the CPU | `adc_capture` (requires the adc test) | TIM6 + ADC1 + DMA, 320 kS/s | - |
-| `storage` | SD block write and read (8 KiB transfers), file writes | `block_*`, `file_write` (requires the sd test) | SD card | - |
+| `storage` | SD block write and read (8 KiB transfers) in the 16 blocks below the sd test's last 4 KiB, saved and put back (a power cut during it can lose them), file writes | `block_*`, `file_write` (requires the sd test) | SD card | - |
 | `frame` | frame codec encode/decode of a 64-byte payload | `frame_encode`, `frame_decode` | not linked in HwTest (skips) | - |
 
 ## Memory
@@ -59,8 +59,8 @@ refused.
 
 ## SparkMark and why not CoreMark
 
-The request was CoreMark or similar. CoreMark's licence (checked on
-2026-12-17 at github.com/eembc/coremark, LICENSE.md) is Apache-2.0 together
+CoreMark is the usual choice for this. Its licence (github.com/eembc/coremark,
+LICENSE.md, as of 2026-12) is Apache-2.0 together
 with the "CoreMark Acceptable Use Agreement": scores may only be published
 from unmodified CoreMark built under its run rules, and the name is EEMBC's.
 Apache-2.0 is not compatible with GPLv2, which SparkCore uses (as LaunchCore

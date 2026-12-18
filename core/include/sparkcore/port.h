@@ -23,8 +23,9 @@ typedef struct {
 } spk_test_t;
 
 /* ---- one benchmark: runs only when every test passed. requires: names of
- * tests (space separated) that must have been part of this run, e.g. a
- * HyperRAM benchmark needs the ram test that sets the memory up; NULL for none. */
+ * tests (space or comma separated) that must have passed since this boot,
+ * e.g. a HyperRAM benchmark needs the ram test that sets the memory up; after
+ * a watchdog reset that set-up is gone, so the benchmark is skipped. NULL for none. */
 typedef struct {
     const char *name;
     const char *what;
@@ -43,7 +44,7 @@ typedef struct {
     uintptr_t base;
     uint32_t size;  /* bytes the benchmark may use (read only: may read) */
     uint32_t flags; /* SPK_MEM_* */
-    const char *requires; /* test that must have run (e.g. "ram"), or NULL */
+    const char *requires; /* test that must have passed since this boot (e.g. "ram"), or NULL */
     /* Optional: map/clock the region before, and undo it after. */
     bool (*prepare)(void);
     void (*finish)(void);

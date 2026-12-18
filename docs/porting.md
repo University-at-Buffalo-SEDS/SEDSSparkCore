@@ -50,7 +50,8 @@ is a small skeleton that shows the same API on a Cortex-M33.
   board's sweep tables must rise to exactly that value; the H7 port has a
   host test that checks it (`tests/test_ports.py`).
 - `requires` on a benchmark names tests that set the hardware up; the
-  benchmark is skipped (with the reason) when the image does not have them.
+  benchmark is skipped (with the reason) unless they passed since this boot
+  (not before a watchdog reset).
 
 ## CMake
 
@@ -100,7 +101,8 @@ holds.
 
 `{name, base, size, flags, requires, prepare, finish, place_code}`.
 `flags`: `SPK_MEM_READ`, `SPK_MEM_WRITE`, `SPK_MEM_EXEC`. `requires` names a
-test that must be in the image (it sets the memory up). `prepare()` maps or
+test that must have passed since this boot (it sets the memory up; after a
+watchdog reset that set-up is gone and the region is skipped). `prepare()` maps or
 clocks the memory (and may fill in `base`/`size` at run time, e.g. the free
 part of SRAM); `finish()` undoes it. `place_code(code, len)` puts the exec
 kernel into a memory that cannot simply be written (flash) and returns where
@@ -158,10 +160,21 @@ What the Thermocouple board still needs for a full port is in
 
 ## The test image in flash
 
-The test image is temporary: it may overwrite the bootloader and the
-application area, and the board needs a normal full reflash (bootloader
-included) after testing. Give it as much internal flash as it needs, in whole
+The test image is temporary: it may overwrite the bootloader and whatever
+follows it in internal flash, and the board needs a full reflash after
+testing. On the H7 the 256 KiB image erases the bootloader (sector 0) and
+LaunchCore metadata copy 0 (sector 1, 0x08020000); persist (0x08060000) and
+the provisioning record (0x080C0000) stay, and the board needs a FULL
+`./build.py flash` (not `--stage bootloader` or `--stage app`). Give it as much internal flash as it needs, in whole
 sectors, and keep the sectors the tests themselves write (the H7's HyperFlash
 test sector) outside it. The H7 linker script shows how: its flash region is
 two 128 KiB sectors, and `ASSERT`s stop the link when the image does not fit,
-the region is not whole sectors, or it overlaps the scratch sectors.
+the region is not whole sectors, or the HyperFlash scratch sector is not past
+firmware slot B and inside the chip.
+
+## Toolchain flags
+
+The benchmark library is a separate static library. It gets the CPU and float
+ABI flags (`-mcpu`, `-mfpu`, `-mfloat-abi`) only from the global
+`CMAKE_C_FLAGS`, so put them there in the toolchain file (as the STM32CubeMX
+toolchain files do), not only on the board's executable target.

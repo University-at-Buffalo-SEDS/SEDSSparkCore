@@ -35,17 +35,19 @@ cmake --build build/h7
 
 The image goes into the first two internal flash sectors (256 KiB, see
 `hwtest.ld`), enough for all 14 tests and all nine benchmarks (about 138 KiB).
-It **overwrites the bootloader and the start of the internal application
-area**, so after testing the board needs a normal full reflash over SWD,
-bootloader included (H7-Prototype's `./build.py flash`). The HyperFlash
-firmware slots are not touched by the image.
+It **erases the bootloader (sector 0) and LaunchCore metadata copy 0
+(sector 1, 0x08020000)**, so after testing the board needs a FULL
+`./build.py flash` from H7-Prototype (not `--stage bootloader` or
+`--stage app`). Metadata copy 1, persist (0x08060000), the provisioning record
+(0x080C0000) and the HyperFlash firmware slots are not touched by the image.
 
 The flash region stays a whole number of 128 KiB sectors. Link-time
 assertions in `hwtest.ld` stop the build when the image does not fit, when the
-region is not whole sectors or larger than the internal flash, or when it
-would overlap the scratch sector the flash test and the HyperFlash exec
-benchmark write (HyperFlash 0x93000000, 256 KiB); `tests/test_ports.py`
-checks the same against the C sources. Benchmarks run only when every test in
+region is not whole sectors or larger than the internal flash, or when the
+scratch sector the flash test and the HyperFlash exec benchmark write
+(HyperFlash 0x93000000, 256 KiB) is not past firmware slot B (0x92040000) or
+not inside the 64 MiB chip; `tests/test_ports.py` checks the same against the
+C sources and H7-Prototype's `Bootloader/board_config.h`. Benchmarks run only when every test in
 the image passed.
 
 ## Tests
@@ -74,7 +76,8 @@ SRAM1/2, internal flash, HyperRAM (requires ram) and HyperFlash XIP (requires
 flash; the exec kernel goes into the flash test's sector and is erased again);
 HASH, CRYP and CRC against software; LaunchCore's Ed25519 check; DMA1
 memory-to-memory; ADC capture by TIM6 + ADC1 + DMA at 320 kS/s (requires
-adc); SD blocks below the sd test's own (requires sd); the SAI4 interrupt line
+adc); the 16 SD blocks below the sd test's last 4 KiB, saved and put back
+(requires sd; a power cut during the benchmark can lose them); the SAI4 interrupt line
 for latency. The HwTest image does not link SEDSnet, so `frame` skips.
 
 ## What came from H7-Prototype's HwTest, what is new

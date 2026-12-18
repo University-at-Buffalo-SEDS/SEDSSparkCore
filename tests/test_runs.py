@@ -99,9 +99,35 @@ class CommandLine(unittest.TestCase):
     def test_flash_never_option_bytes(self):
         cmd = cli.programmer_command("cli", "port=SWD mode=UR", "x.bin", 0x08000000)
         self.assertEqual(cmd, ["cli", "-c", "port=SWD", "mode=UR", "-w", "x.bin", "0x08000000", "-v", "-rst"])
-        for bad in ("port=SWD -ob nSWBOOT0=0", "port=SWD -OB CPUFREQ_BOOST=1", "port=SWD -rdu"):
+        for bad in ("port=SWD -ob nSWBOOT0=0", "port=SWD -OB CPUFREQ_BOOST=1", "port=SWD -rdu", "port=SWD -e all",
+                    "port=SWD --erase all"):
             with self.assertRaises(ValueError):
                 cli.programmer_command("cli", bad, "x.bin", 0x08000000)
+
+    def test_partial_run_files(self):
+        """Well-formed JSON that is not a whole run: a clear error, no traceback."""
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory, "capture.log")
+            log.write_text(H7_RUN)
+            self.run_cli("parse", "--board", str(H7_BOARD), str(log), "--runs", directory)
+            good = json.loads(sorted(Path(directory).glob("*.json"))[0].read_text())
+            cases = {"list": [1, 2], "text": "run", "null": None, "old": dict(good, format=0)}
+            for key in ("verdict", "date", "tests", "board"):
+                cases["no-" + key] = {k: v for k, v in good.items() if k != key}
+            cases["bad-test"] = dict(good, tests=[{"name": "h7"}])
+            cases["bad-value"] = dict(good, tests=[dict(good["tests"][0], values=[{"name": "x"}])])
+            for name, content in cases.items():
+                path = Path(directory, name + ".bad")
+                path.write_text(json.dumps(content))
+                for argv in (("view", "--text", str(path)), ("compare", str(path), str(path))):
+                    code, out = self.run_cli(*argv)
+                    self.assertNotEqual(code, 0, (name, argv))
+                    self.assertNotIn("Traceback", out, (name, argv))
+                    self.assertIn(str(path), out, (name, argv))
+            Path(directory, "broken.bad").write_text("{")
+            code, out = self.run_cli("view", "--text", str(Path(directory, "broken.bad")))
+            self.assertNotEqual(code, 0)
+            self.assertIn("not a readable run file", out)
 
     def test_unknown_test(self):
         code, out = self.run_cli("run", "--board", str(H7_BOARD), "nope", "--plain")

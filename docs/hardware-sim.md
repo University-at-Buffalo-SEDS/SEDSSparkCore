@@ -1,7 +1,7 @@
 # Checks in a simulator
 
 The first version was checked in Renode 1.16.1, with the STM32H7 models of the
-SEDS FirmwareSimulator (local branch `h7-octospi-sim`: OCTOSPI with HyperFlash
+SEDS FirmwareSimulator (OCTOSPI with HyperFlash
 and HyperRAM, IWDG1 with its reset flag, HASH, RNG, the RTC handshake, USART2
 and a VREFBUF write guard). Renode ran sealed off (bwrap, no network). No
 board, probe or serial port was used.
