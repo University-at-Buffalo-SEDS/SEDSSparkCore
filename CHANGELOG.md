@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.1
+
+- `sparkcore_add_hwtest()` now links the benchmark library into
+  CubeMX-generated projects. CubeMX's generated CMake uses the plain form of
+  `target_link_libraries()` on the same target, which clashed with the keyword
+  form SparkCore used.
+- The benchmark harness uses `snprintf`, so the sanitizer test builds on macOS.
+
+## 0.1.0
 
 First version, made from H7-Prototype's HwTest.
 

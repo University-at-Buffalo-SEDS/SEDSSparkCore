@@ -2,4 +2,4 @@
 links, the live view (TUI), saved runs and their comparison. Python 3.9+,
 standard library only (pyserial only for the optional UART link)."""
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

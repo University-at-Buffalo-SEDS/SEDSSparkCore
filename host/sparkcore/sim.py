@@ -16,7 +16,7 @@ def script(manifest: Manifest, fail: Optional[str] = None, hang: Optional[str] =
     names = manifest.select(full=True)
     bench_names = manifest.bench_names if benches else []
     yield 0.2, f"HWTEST START: {manifest.name} hardware test, {len(names)} test(s): {' '.join(names)}"
-    yield 0.0, f"HWTEST BOARD: board={manifest.name}; firmware=sim; sparkcore=0.1.0; benchmarks={len(bench_names)}"
+    yield 0.0, f"HWTEST BOARD: board={manifest.name}; firmware=sim; sparkcore=0.1.1; benchmarks={len(bench_names)}"
     results = {}
     for name in names:
         test = manifest.test(name)
