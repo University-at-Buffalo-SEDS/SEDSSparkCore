@@ -9,7 +9,7 @@
 
 static void hex(const uint8_t *d, size_t n, char *out)
 {
-    for (size_t i = 0; i < n; ++i) sprintf(out + 2u * i, "%02x", d[i]);
+    for (size_t i = 0; i < n; ++i) snprintf(out + 2u * i, 3u, "%02x", d[i]); /* macOS deprecates sprintf: -Werror */
 }
 
 int main(void)

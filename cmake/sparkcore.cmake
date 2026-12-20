@@ -225,7 +225,10 @@ ${bench_table}const unsigned g_spk_bench_count = ${bench_count};
     if(bench_count GREATER 0)
         add_library(${target}_sparkcore_bench STATIC ${bench_sources})
         target_include_directories(${target}_sparkcore_bench PRIVATE ${SPARKCORE_INCLUDE_DIRS})
-        target_link_libraries(${target} PRIVATE ${target}_sparkcore_bench m)
+        # Not target_link_libraries(): CMake refuses its plain and keyword forms
+        # on one target, and STM32CubeMX's generated CMakeLists.txt links the
+        # board's target with the plain form while other boards use PRIVATE.
+        set_property(TARGET ${target} APPEND PROPERTY LINK_LIBRARIES ${target}_sparkcore_bench m)
         set(bench_lib ${target}_sparkcore_bench)
     endif()
     target_include_directories(${target} PRIVATE ${SPARKCORE_INCLUDE_DIRS})
