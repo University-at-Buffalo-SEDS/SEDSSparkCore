@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "name": "M33 Fixture",
+  "project": "M33-Fixture-HwTest",
+  "mcu": "STM32U5 (Cortex-M33, host-only fixture)",
+  "device_id": "0x455",
+  "flash_address": "0x08000000",
+  "flash_note": "Host-only fixture: never built or flashed. Real ports live in the board repositories.",
+  "power_note": "Fixture: no power.",
+  "silence_help": "Fixture: there is no board.",
+  "openocd": {"interface": "interface/stlink.cfg", "target": "target/stm32u5x.cfg", "cpu": "stm32u5x.cpu"},
+  "swd_link_base": "0x20000400",
+  "tests": [
+    {"name": "mcu", "what": "MCU ID, flash size, RAM march",
+     "help": "MCU: ID, flash size, unique ID, a march over the free SRAM."},
+    {"name": "lse", "what": "32.768 kHz oscillator",
+     "help": "32.768 kHz oscillator: starts and agrees with the main crystal."},
+    {"name": "adc", "what": "external ADC on SPI, clock sweep", "timeout_s": 20,
+     "help": "External ADC: SPI swept up to the most the part allows, registers, conversions."},
+    {"name": "input", "what": "sensor input and live reading", "live": true,
+     "help": "Sensor input: bias and filter, then the live terminal voltage."},
+    {"name": "gpio", "what": "GPIO header shorts",
+     "help": "GPIO header: shorts to the rails and to each other."},
+    {"name": "usb", "what": "USB enumeration", "needs": "a USB data cable to a computer", "timeout_s": 30,
+     "help": "USB: a computer enumerates the board."}
+  ],
+  "buses": [
+    {"test": "adc", "what": "SPI to the external ADC", "unit": "kHz", "max": 6000}
+  ],
+  "benchmarks": [
+    {"name": "cpu", "help": "SparkMark."},
+    {"name": "memory", "help": "SRAM and internal flash."},
+    {"name": "crypto", "help": "Software against the HASH and CRC units."},
+    {"name": "math", "help": "DSP kernels."},
+    {"name": "irq", "help": "Interrupt latency."},
+    {"name": "dma", "help": "GPDMA copy against memcpy."},
+    {"name": "adc", "help": "MCU ADC to buffer by DMA."},
+    {"name": "frame", "help": "Frame codec."}
+  ]
+}

@@ -44,16 +44,16 @@ core/       runner, reporting, sweeps, SWD link, test modules (C)
 bench/      benchmarks and their software reference code (C)
 cmake/      sparkcore.cmake: sparkcore_add_hwtest(); fetch example
 host/       Python package: manifest, protocol, links, TUI, saved runs, CLI
-tools/      sparkcore.py (the host tool)
-boards/     h7-prototype (reference port), thermocouple-u535 (skeleton port)
-tests/      host tests: python3 -m unittest discover -s tests
+tools/      sparkcore.py (the host tool); board_hwtest.py.example (a board's tools/hwtest.py)
+tests/      host tests (python3 -m unittest discover -s tests); fixtures/ports: two
+            host-only fixture ports (Cortex-M7, Cortex-M33)
 docs/       porting, protocol, modules, benchmarks, host tools, safety
 ```
 
 ## Using it in a board repository
 
 ```cmake
-include(cmake/sparkcore_fetch.cmake)      # copy of cmake/sparkcore_fetch.cmake.example, pinned tag
+include(cmake/sparkcore_fetch.cmake)      # copy of cmake/sparkcore_fetch.cmake.example, pinned commit
 add_executable(MyBoard-HwTest src/port.c src/tests.c startup.s ...)
 sparkcore_add_hwtest(MyBoard-HwTest
     MANIFEST ${CMAKE_CURRENT_LIST_DIR}/board.json
@@ -62,17 +62,30 @@ sparkcore_add_hwtest(MyBoard-HwTest
 ```
 
 The board writes `main()`: its clock and peripheral set-up, then `spk_run()`
-with a `spk_board_t`. See [docs/porting.md](docs/porting.md) and the two ports
-under `boards/`.
+with a `spk_board_t`. See [docs/porting.md](docs/porting.md). SparkCore carries
+no board ports: each board keeps its own in its repository (H7-Prototype/HwTest,
+Thermocouple-prototype/HwTest), and nothing else:
+
+- `board.json`: tests, buses and their maximum, benchmarks, named selections;
+- one `test_<name>_run()` per test;
+- the port: `spk_board_t` with its operations, memory regions and benchmark hooks.
+
+The board's `./build.py hwtest` is a thin wrapper: its `tools/hwtest.py` (a copy
+of `tools/board_hwtest.py.example`) finds
+SparkCore (the pinned commit, cached in `.deps/`, or `--sparkcore DIR`) and
+hands `board.json` to `sparkcore.board.BoardTests`, which gives every board the
+same options (`--all`, `--full`, the board's selections such as `--all-sdmmc`,
+one `--<test>` each, `--bench`, `--all-bench`, `--no-tui`, `--follow`), the same
+host tool command line and the same exit codes ([docs/host-tools.md](docs/host-tools.md)).
 
 Run it:
 
 ```sh
-tools/sparkcore.py run --board boards/h7-prototype --all --all-bench   # SWD (default)
+tools/sparkcore.py run --board ../H7-Prototype/HwTest --all --all-bench   # SWD (default)
 tools/sparkcore.py run --board ... --all --uart /dev/ttyACM0            # optional UART
 tools/sparkcore.py view runs/<run>.json
 tools/sparkcore.py compare runs/<a>.json runs/<b>.json
-tools/sparkcore.py sim --board boards/h7-prototype                     # no board needed
+tools/sparkcore.py sim --board ../Thermocouple-prototype/HwTest          # no board needed
 ```
 
 ## Host tests
@@ -84,6 +97,13 @@ python3 -m unittest discover -s tests
 They compile the pure C logic and the benchmark reference code for the host
 (with sanitizers where available), cross-test the firmware's SWD link against
 the host reader, and cover the protocol parser, the TUI (scrolling, mouse,
-no jump-back), saved runs and their comparison, the port manifests against
-their sources, and the safety rules. Python 3.9+ and a host C compiler; no
-packages to install.
+no jump-back), saved runs and their comparison, the shared board command,
+the fixture ports against their manifests, and the safety rules. Python 3.9+
+and a host C compiler; no packages to install.
+
+Real board repositories are checked too when named (manifest against sources,
+the simulated run, the safety rules over their hardware test sources):
+
+```sh
+SPARKCORE_BOARDS=../H7-Prototype:../Thermocouple-prototype python3 -m unittest discover -s tests
+```

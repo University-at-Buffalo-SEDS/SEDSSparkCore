@@ -3,7 +3,7 @@ on the simulator's script for every board manifest."""
 import unittest
 
 from logs import BENCH_RUN, H7_RUN
-from support import H7_BOARD, ROOT
+from support import BOARDS, M7_BOARD as H7_BOARD, real_boards
 
 from sparkcore.manifest import load
 from sparkcore.protocol import replay, top_khz
@@ -54,7 +54,7 @@ class Parse(unittest.TestCase):
 
 class Simulated(unittest.TestCase):
     def test_every_board(self):
-        for board in sorted((ROOT / "boards").iterdir()):
+        for board in (*BOARDS, *real_boards()):
             mf = load(board)
             for fail in (None, mf.names[-1]):
                 lines = [line for _, line in script(mf, fail=fail)]

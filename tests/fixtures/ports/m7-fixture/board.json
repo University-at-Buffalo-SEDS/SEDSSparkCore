@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "name": "M7 Fixture",
+  "project": "M7-Fixture-HwTest",
+  "mcu": "STM32H7 (Cortex-M7, host-only fixture)",
+  "device_id": "0x483",
+  "flash_address": "0x08000000",
+  "flash_note": "Host-only fixture: never built or flashed. Real ports live in the board repositories.",
+  "power_note": "Fixture: no power.",
+  "silence_help": "Fixture: there is no board.",
+  "openocd": {"interface": "interface/stlink.cfg", "target": "target/stm32h7x.cfg", "cpu": "stm32h7x.cpu0"},
+  "swd_link_base": "0x2001E000",
+  "uart_baud": 115200,
+  "tests": [
+    {"name": "h7", "what": "MCU, core clock sweep, internal RAM", "timeout_s": 30,
+     "help": "MCU: ID, internal RAM and the core clock swept up to its maximum."},
+    {"name": "ram", "what": "external RAM, bus clock sweep", "timeout_s": 180,
+     "help": "External RAM: write and read back over the swept bus clock."},
+    {"name": "flash", "what": "external flash, bus clock sweep", "timeout_s": 180,
+     "help": "External flash: erase, program and verify a scratch sector."},
+    {"name": "adc", "what": "ADC reference and DMA sampling", "live": true,
+     "help": "ADC: reference, DMA sampling up to its maximum rate, then live input voltages."},
+    {"name": "sd", "what": "micro-SD card, clock sweep", "timeout_s": 45, "optional_hardware": "an SD card",
+     "help": "micro-SD: read, write/verify/restore scratch blocks. Skipped without a card."},
+    {"name": "can", "what": "CAN transceiver and controller",
+     "help": "CAN: transceiver echo and controller loopback over the swept bit rates."},
+    {"name": "header", "what": "GPIO header shorts",
+     "help": "GPIO header: shorts to the rails and to each other."},
+    {"name": "led-fun", "what": "light show", "only_by_name": true, "timeout_s": 150,
+     "help": "Light show; tests nothing the others do not."},
+    {"name": "usb", "what": "USB enumeration", "needs": "a USB data cable to a computer", "timeout_s": 30,
+     "help": "USB: a computer enumerates the board."},
+    {"name": "uart", "what": "UART loop-back", "needs": "a loop-back jumper",
+     "help": "UART: bytes looped back over the swept baud rates."}
+  ],
+  "selections": [
+    {"name": "all-sdmmc", "aliases": ["all-no-sd"], "base": "all", "exclude": ["sd"],
+     "help": "as --all without the SD card test, so a board without a card can pass"}
+  ],
+  "buses": [
+    {"test": "h7", "what": "core clock", "unit": "kHz", "max": 550000},
+    {"test": "ram", "what": "RAM bus", "unit": "kHz", "max": 166250},
+    {"test": "flash", "what": "flash bus", "unit": "kHz", "max": 166250},
+    {"test": "adc", "what": "ADC scan", "unit": "Hz", "max": 80000},
+    {"test": "sd", "what": "SDMMC", "unit": "kHz", "max": 50000},
+    {"test": "can", "what": "CAN data phase", "unit": "kbit/s", "max": 5000},
+    {"test": "uart", "what": "UART", "unit": "baud", "max": 16250000}
+  ],
+  "benchmarks": [
+    {"name": "cpu", "help": "SparkMark."},
+    {"name": "memory", "help": "Every listed region.", "timeout_s": 60},
+    {"name": "crypto", "help": "Software against hardware units.", "timeout_s": 30},
+    {"name": "math", "help": "DSP kernels."},
+    {"name": "irq", "help": "Interrupt latency."},
+    {"name": "dma", "help": "DMA copy against memcpy."},
+    {"name": "adc", "help": "ADC to buffer by DMA.", "requires": "adc"},
+    {"name": "storage", "help": "SD card blocks.", "requires": "sd"},
+    {"name": "frame", "help": "Frame codec."}
+  ]
+}

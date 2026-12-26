@@ -50,4 +50,4 @@ use `spk_sweep_step()`/`spk_sweep_passed()` directly.
 | LEDs (`leds.c`) | `spk_leds_blink(&leds, ms)` | each LED blinks once, in order, for a check by eye |
 | | `spk_leds_show(&leds, laps, ms, step)` | the light show: breathing through the colours, rainbow laps, random colours from the board's RNG |
 
-The H7 port uses all of them; see `boards/h7-prototype/src`.
+The H7 port uses all of them; see H7-Prototype `HwTest/src`.

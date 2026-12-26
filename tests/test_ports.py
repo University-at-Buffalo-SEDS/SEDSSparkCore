@@ -1,201 +1,179 @@
-"""The board ports against their manifests: every test and benchmark in
-board.json exists in the sources, every sweep rises from the slowest step to
-exactly the maximum board.json gives for that bus, and (H7) the peripheral
-clock matches the board's CubeMX code when an H7-Prototype checkout is there
-(H7_ROOT, default ../H7-Prototype)."""
+"""Ports against their manifests (host/sparkcore/board.py): every test in
+board.json has its function, only SparkCore's benchmarks, selections that name
+real tests; the fixtures compile against SparkCore's headers; and the shared
+board command (options, selection, host tool command, exit codes) that board
+repositories' tools/hwtest.py hand over to.
+
+The fixtures (tests/fixtures/ports) are always checked; real board
+repositories when SPARKCORE_BOARDS names them. Board-specific checks (sweep
+tables, flash layout, clocks against CubeMX) are in each board's own tests."""
+import argparse
+import contextlib
+import io
+import json
 import os
-import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from support import H7_BOARD, ROOT, TC_BOARD
+from support import BOARDS, CC, M7_BOARD, M33_BOARD, ROOT, real_boards
 
-from sparkcore.manifest import load
-
-KNOWN_BENCHMARKS = {"cpu", "memory", "crypto", "math", "irq", "dma", "adc", "storage", "frame"}
-
-
-def board_sources(board):
-    return "\n".join(p.read_text() for p in sorted((board / "src").glob("*.c")))
-
-
-def table(text, name):
-    """Numbers of `static const uint32_t name[] = {...}`."""
-    m = re.search(r"\b" + name + r"\[\]\s*=\s*\{([^}]*)\}", text)
-    assert m, name
-    return [int(v.strip().rstrip("u"), 0) for v in m.group(1).split(",") if v.strip()]
-
-
-def define(text, name):
-    m = re.search(r"#define " + name + r" (\d+)u", text)
-    assert m, name
-    return int(m.group(1))
-
-
-def rising_to(values, top):
-    return all(a < b for a, b in zip(values, values[1:])) and values[-1] == top
+from sparkcore import board as board_mod
+from sparkcore.manifest import load, parse
 
 
 class Manifests(unittest.TestCase):
-    def test_every_board(self):
-        for board in (H7_BOARD, TC_BOARD):
-            mf = load(board)
-            src = board_sources(board)
-            for test in mf.tests:
-                cname = test.name.replace("-", "_")
-                self.assertRegex(src, r"\bvoid test_" + cname + r"_run\(void\)\s*\{", f"{board.name}: {test.name}")
-                if test.live:
-                    self.assertRegex(src, r"\bvoid test_" + cname + r"_live\(void\)\s*\{", f"{board.name}: {test.name}")
-            self.assertLessEqual(set(mf.bench_names), KNOWN_BENCHMARKS)
-            cmake = (ROOT / "cmake" / "sparkcore.cmake").read_text()
-            for name in mf.bench_names:
-                self.assertIn(name, re.search(r"set\(SPARKCORE_KNOWN_BENCHMARKS ([^)]*)\)", cmake).group(1).split())
+    def test_fixtures(self):
+        for board in BOARDS:
+            self.assertEqual(board_mod.port_problems(board), [], board.name)
+
+    def test_board_repositories(self):
+        boards = real_boards()
+        if not boards:
+            self.skipTest("set SPARKCORE_BOARDS to check board repositories")
+        for board in boards:
+            self.assertEqual(board_mod.port_problems(board), [], board)
+
+    def test_a_missing_function_is_found(self):
+        with tempfile.TemporaryDirectory() as directory:
+            d = Path(directory)
+            data = json.loads((M33_BOARD / "board.json").read_text())
+            data["benchmarks"].append({"name": "coremark"})
+            (d / "board.json").write_text(json.dumps(data))
+            (d / "tests.c").write_text("void test_mcu_run(void) {}\n")
+            problems = "\n".join(board_mod.port_problems(d))
+            self.assertIn("test_lse_run", problems)
+            self.assertIn("test_input_live", problems)
+            self.assertIn("'coremark'", problems)
+
+    def test_known_benchmarks(self):
+        self.assertEqual(set(board_mod.known_benchmarks()),
+                         {"cpu", "memory", "crypto", "math", "irq", "dma", "adc", "storage", "frame"})
+
+    @unittest.skipUnless(CC, "no host C compiler")
+    def test_fixtures_compile(self):
+        for board in BOARDS:
+            for source in (board / "src").glob("*.c"):
+                r = subprocess.run([CC, "-fsyntax-only", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                                    f"-I{ROOT / 'core' / 'include'}", f"-I{ROOT / 'bench' / 'include'}", str(source)],
+                                   capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
 
 
-class H7Sweeps(unittest.TestCase):
-    """Every bus is swept slowest to fastest, up to the most the hardware supports."""
+class Selections(unittest.TestCase):
+    def test_named_selection(self):
+        mf = load(M7_BOARD)
+        every = mf.select(everything=True)
+        self.assertIn("sd", every)
+        self.assertEqual(mf.select_named("all-sdmmc"), [n for n in every if n != "sd"])
+        self.assertEqual(mf.select_named("all-no-sd"), mf.select_named("all-sdmmc"))
+        with self.assertRaises(ValueError):
+            mf.select_named("nope")
 
-    @classmethod
-    def setUpClass(cls):
-        cls.mf = load(H7_BOARD)
-        cls.src = {p.name: p.read_text() for p in (H7_BOARD / "src").glob("*.c")}
-
-    def bus_max(self, test):
-        return self.mf.bus_for(test).max
-
-    def test_every_bus_has_a_sweep(self):
-        self.assertEqual({b.test for b in self.mf.buses}, {"h7", "ram", "flash", "adc", "dac", "sd", "can", "uart"})
-
-    def test_rate_tables(self):
-        for test, file, rates, top in (("adc", "test_analog.c", "s_adc_rates", "ADC_MAX_HZ"),
-                                       ("dac", "test_analog.c", "s_dac_rates", "DAC_MAX_RATE"),
-                                       ("sd", "test_io.c", "s_sd_khz", "SD_MAX_KHZ"),
-                                       ("uart", "test_io.c", "s_bauds", "UART_MAX_BAUD")):
-            text = self.src[file]
-            self.assertEqual(define(text, top), self.bus_max(test), test)
-            self.assertTrue(rising_to(table(text, rates), self.bus_max(test)), test)
-            self.assertRegex(text, r"\.max_(?:rate|baud) = " + top, test)
-
-    def test_can(self):
-        text = self.src["test_io.c"]
-        kbit = [int(m) for m in re.findall(r"\{(\d+)u, \d+u, \d+u, \d+u\}", text.split("s_can_steps[] =")[1].split(";")[0])]
-        self.assertTrue(rising_to(kbit, self.bus_max("can")))
-        self.assertEqual(define(text, "CAN_MAX_KBIT"), self.bus_max("can"))
-
-    def test_memories(self):
-        text = self.src["test_memory.c"]
-        khz = [int(m) for m in re.findall(r"\{(\d+)u, RCC_OSPICLKSOURCE", text)]
-        self.assertTrue(rising_to(khz, self.bus_max("ram")))
-        self.assertEqual(self.bus_max("ram"), self.bus_max("flash"))
-        self.assertEqual(define(text, "SWEEP_MAX_KHZ"), self.bus_max("ram"))
-        self.assertEqual(text.count("if (!steps_ok()) return;"), 2, "both tests check the table first")
-
-    def test_core_clock(self):
-        text = self.src["test_h7.c"]
-        steps = re.search(r"s_clock_steps\[\] = \{(.*?)\};", text, re.S).group(1)
-        khz = [5000 * int(n) // int(p) for n, p in re.findall(r"\{(\d+), (\d+)\}", steps)]
-        self.assertTrue(rising_to(khz, self.bus_max("h7")))
-        self.assertIn(520000, khz, "the firmware's own clock is a step")
-        # 550 MHz only when CPUFREQ_BOOST is already set: read, never written.
-        self.assertIn("FLASH->OPTSR2_CUR", text)
-        self.assertRegex(text, r"\.max_rate = boost \? khz\[CLOCK_STEPS - 1u\] : FIRMWARE_KHZ")
+    def test_bad_selections_are_refused(self):
+        base = json.loads((M33_BOARD / "board.json").read_text())
+        for sel in ({"name": "x", "exclude": ["nope"]}, {"name": "x", "base": "some"}, {"name": "mcu"},
+                    {"name": "all"}):
+            with self.assertRaises(ValueError, msg=sel):
+                parse(dict(base, selections=[sel]))
 
 
-class H7FlashLayout(unittest.TestCase):
-    """The test image is whole 128 KiB sectors of internal flash, and the
-    sectors the tests write (HyperFlash test sector) are outside it, in the
-    linker script and in the C sources alike."""
-
-    SECTOR = 128 * 1024
-
+class BoardCommand(unittest.TestCase):
     def setUp(self):
-        self.ld = (H7_BOARD / "hwtest.ld").read_text()
+        self.board = board_mod.BoardTests(M7_BOARD, ROOT)
+        self.parser = argparse.ArgumentParser(prog="hwtest")
+        self.board.add_arguments(self.parser)
 
-    def ld_number(self, name):
-        m = re.search(r"\b" + name + r" = (0x[0-9A-Fa-f]+)(?: \+ (0x[0-9A-Fa-f]+))?;", self.ld)
-        self.assertTrue(m, name)
-        return int(m.group(1), 16) + (int(m.group(2), 16) if m.group(2) else 0)
+    def chosen(self, *argv):
+        return self.board.chosen(self.parser.parse_args(list(argv)))
 
-    def flash_region(self):
-        m = re.search(r"FLASH \(rx\)\s*: ORIGIN = (0x[0-9A-Fa-f]+), LENGTH = (\d+)K", self.ld)
-        return int(m.group(1), 16), int(m.group(2)) * 1024
+    def test_every_option(self):
+        text = self.parser.format_help()
+        for test in self.board.tests:
+            self.assertIn(f"--{test.name}", text)
+        for option in ("--all", "--all-sdmmc", "--all-no-sd", "--full", "--bench", "--all-bench", "--no-tui",
+                       "--follow"):
+            self.assertIn(option, text)
 
-    def test_whole_sectors_that_fit(self):
-        origin, length = self.flash_region()
-        self.assertEqual(origin, 0x08000000)
-        self.assertEqual(length % self.SECTOR, 0)
-        self.assertLessEqual(origin + length, 0x08100000, "STM32H735: 1 MiB of internal flash")
-        self.assertGreaterEqual(length, 2 * self.SECTOR, "room for every test and benchmark (about 138 KiB)")
+    def test_selection(self):
+        mf = self.board.manifest
+        self.assertEqual(self.chosen("--sd", "--h7"), (["h7", "sd"], []))  # manifest order
+        names, _ = self.chosen("--all")
+        self.assertEqual([n for n in mf.names if n not in names], ["led-fun", "usb", "uart"])
+        self.assertEqual(self.chosen("--all-sdmmc")[0], [n for n in names if n != "sd"])
+        self.assertEqual(self.chosen("--all-no-sd", "--sd")[0], names)
+        self.assertEqual(self.chosen("--full")[0], [n for n in mf.names if n != "led-fun"])
+        self.assertEqual(self.chosen("--led-fun")[0], ["led-fun"])
+        self.assertEqual(self.chosen("--h7", "--all-bench")[1], mf.bench_names)
+        self.assertEqual(self.chosen("--h7", "--bench", "math", "cpu")[1], ["cpu", "math"])
+        self.assertEqual(self.chosen()[0], [])
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.parser.parse_args(["--bench", "coremark"])
 
-    def test_scratch_past_the_slots_and_inside_the_chip(self):
-        start, end = self.ld_number("__spk_scratch_start"), self.ld_number("__spk_scratch_end")
-        slot_b_end, chip_end = self.ld_number("__spk_hyperflash_slot_b_end"), self.ld_number("__spk_hyperflash_end")
-        self.assertGreaterEqual(start, slot_b_end)
-        self.assertLessEqual(end, chip_end)
-        mem = (H7_BOARD / "src" / "test_memory.c").read_text()
-        flash_map = int(re.search(r"#define FLASH_MAP (0x[0-9A-F]+)u", mem).group(1), 16)
-        offset = int(re.search(r"#define FLASH_TEST_OFFSET (0x[0-9A-F]+)u", mem).group(1), 16)
-        sector = int(re.search(r"#define FLASH_SECTOR (0x[0-9A-F]+)u", mem).group(1), 16)
-        self.assertEqual((start, end), (flash_map + offset, flash_map + offset + sector),
-                         "hwtest.ld and test_memory.c name the same scratch sector")
-        self.assertEqual(offset % sector, 0, "a whole HyperFlash sector")
-        self.assertIn("FLASH_TEST_OFFSET", mem.split("h7_flash_bench_place")[1],
-                      "the exec benchmark writes the same sector")
+    def test_needs(self):
+        self.assertEqual(self.board.needs(["uart", "ram"]), ["uart: a loop-back jumper"])
 
-    def test_against_the_board_config(self):
-        """As H7-Prototype's tests/test_hwtest.py: the test sector lies past
-        slot B and inside the HyperFlash; the image ends where the board's
-        layout says it may (bootloader + metadata copy 0)."""
-        root = Path(os.environ.get("H7_ROOT", ROOT.parent / "H7-Prototype"))
-        config = root / "Bootloader" / "board_config.h"
-        if not config.is_file():
-            self.skipTest("no H7-Prototype checkout (H7_ROOT)")
-        text = config.read_text()
-        macro = lambda name: int(re.search(r"#define " + name + r" (0x[0-9A-Fa-f]+)u", text).group(1), 16)
-        slot_b_end = macro("BOARD_SLOT_B_BASE") + macro("BOARD_SLOT_B_SIZE")
-        self.assertEqual(self.ld_number("__spk_hyperflash_slot_b_end"), slot_b_end)
-        self.assertEqual(self.ld_number("__spk_hyperflash_end"), macro("BOARD_HYPERFLASH_BASE") + macro("BOARD_HYPERFLASH_BYTES"))
-        self.assertGreaterEqual(self.ld_number("__spk_scratch_start"), slot_b_end)
-        origin, length = self.flash_region()
-        self.assertEqual(length % macro("BOARD_INTERNAL_SECTOR_BYTES"), 0)
-        # What the docs promise stays: metadata copy 1, persist and provisioning.
-        for name in ("BOARD_METADATA1_BASE", "BOARD_PERSIST_BASE", "BOARD_PROVISION_BASE"):
-            self.assertGreaterEqual(macro(name), origin + length, name)
-        self.assertEqual(macro("BOARD_METADATA0_BASE"), 0x08020000)
-        self.assertLess(macro("BOARD_METADATA0_BASE"), origin + length, "the docs say metadata copy 0 is erased")
+    def test_run_command(self):
+        runs = Path("/tmp/runs")
+        cmd = self.board.run_command(["h7", "ram"], ["cpu"], runs, python="py", connect="port=SWD sn=1", plain=True)
+        self.assertEqual(cmd, ["py", str(ROOT / "tools" / "sparkcore.py"), "run", "--board", str(M7_BOARD), "h7", "ram",
+                               "--runs", str(runs), "--bench", "cpu", "--connect", "port=SWD sn=1", "--plain"])
+        cmd = self.board.run_command(["h7"], [], runs, python="py", uart="/dev/ttyACM0", connect="x", follow=True)
+        self.assertEqual(cmd[-3:], ["--uart", "/dev/ttyACM0", "--follow"])
+        self.assertNotIn("--connect", cmd)
 
-    def test_image_users_follow_the_region(self):
-        self.assertIn("__spk_flash_end", (H7_BOARD / "src" / "test_h7.c").read_text())
-        self.assertIn("__spk_flash_end", (H7_BOARD / "src" / "bench_port.c").read_text())
-        self.assertNotIn("0x08020000", (H7_BOARD / "src" / "test_h7.c").read_text())
+    def test_the_command_is_accepted_by_the_host_tool(self):
+        """What run_command builds parses in sparkcore.py run (no board needed)."""
+        from sparkcore import cli
+        cmd = self.board.run_command(["h7"], ["cpu"], Path("runs"), python="py", plain=True, follow=True)
+        args = cli.parser().parse_args(cmd[2:])
+        self.assertEqual((args.command, args.tests, args.bench, args.plain), ("run", ["h7"], ["cpu"], True))
 
+    def test_host_tool_selections(self):
+        from sparkcore import cli
+        mf = self.board.manifest
+        args = cli.parser().parse_args(["run", "--board", str(M7_BOARD), "--select", "all-sdmmc", "sd"])
+        self.assertEqual(cli._chosen(mf, args), mf.select(everything=True))
+        args = cli.parser().parse_args(["run", "--board", str(M7_BOARD), "--select", "all-no-sd"])
+        self.assertNotIn("sd", cli._chosen(mf, args))
 
-class H7Clock(unittest.TestCase):
-    def test_pll2_matches_cubemx(self):
-        root = Path(os.environ.get("H7_ROOT", ROOT.parent / "H7-Prototype"))
-        main = root / "Core" / "Src" / "main.c"
-        if not main.is_file():
-            self.skipTest("no H7-Prototype checkout (H7_ROOT)")
-        cube = dict(re.findall(r"PeriphClkInitStruct\.PLL2\.(PLL2\w+) = (\w+);", main.read_text()))
-        port = dict(re.findall(r"c\.PLL2\.(PLL2\w+) = (\w+);", (H7_BOARD / "src" / "port.c").read_text()))
-        self.assertTrue(cube)
-        self.assertEqual(port, cube)
+    def test_verdicts(self):
+        self.assertEqual([self.board.verdict(c) for c in (0, 1, 3, 4, 2)], ["PASS", "FAIL", "INCOMPLETE", None, None])
+        self.assertEqual(board_mod.NO_VERDICT, 4)
+
+    def test_board_file_or_folder(self):
+        self.assertEqual(board_mod.BoardTests(M7_BOARD / "board.json").board_dir, M7_BOARD)
 
 
-class TcSkeleton(unittest.TestCase):
-    def test_layout_matches_the_board(self):
-        mf = load(TC_BOARD)
-        self.assertEqual(mf.swd_link_base, 0x20000400)  # BOARD_RAM_SWD_LINK
-        ld = (TC_BOARD / "hwtest.ld").read_text()
-        self.assertIn("REPORT (rw)  : ORIGIN = 0x20000200", ld)  # BOARD_RAM_HWTEST
-        self.assertIn("RAM    (rwx) : ORIGIN = 0x20003000", ld)  # BOARD_RAM_FREE
-        root = Path(os.environ.get("TC_ROOT", ROOT.parent / "Thermocouple-prototype"))
-        config = root / "Bootloader" / "board_config.h"
-        if config.is_file():
-            text = config.read_text()
-            self.assertIn("BOARD_RAM_HWTEST 0x20000200u", text)
-            self.assertIn("BOARD_RAM_SWD_LINK 0x20000400u", text)
-            self.assertIn("BOARD_RAM_FREE 0x20003000u", text)
+class BoardShim(unittest.TestCase):
+    """tools/board_hwtest.py.example, as a board repository uses it."""
+
+    def test_in_a_board_repository(self):
+        import importlib.util
+        import shutil
+        with tempfile.TemporaryDirectory() as directory:
+            repo = Path(directory)
+            shutil.copytree(M33_BOARD, repo / "HwTest")
+            (repo / "tools").mkdir()
+            shutil.copy(ROOT / "tools" / "board_hwtest.py.example", repo / "tools" / "hwtest.py")
+            (repo / "cmake").mkdir()
+            fetch = (ROOT / "cmake" / "sparkcore_fetch.cmake.example").read_text()
+            (repo / "cmake" / "sparkcore_fetch.cmake").write_text(fetch.replace("0" * 40, "ab" * 20))
+            spec = importlib.util.spec_from_file_location("board_hwtest_example", repo / "tools" / "hwtest.py")
+            shim = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(shim)
+            self.assertEqual(shim.pinned_ref(), "ab" * 20)
+            self.assertEqual(shim.cache_dir(), repo / ".deps" / ("sparkcore-" + "ab" * 20))
+            with mock.patch.dict(os.environ, {"SPARKCORE_DIR": ""}), self.assertRaises(LookupError):
+                shim.find_sparkcore(fetch=False)
+            with self.assertRaises(LookupError):
+                shim.find_sparkcore(repo)  # not a SparkCore checkout
+            board = shim.board(ROOT)
+            self.assertEqual(board.names, load(M33_BOARD).names)
+            self.assertEqual(board.sparkcore_dir, ROOT)
+            self.assertEqual(board.port_problems(), [])
 
 
 if __name__ == "__main__":

@@ -44,8 +44,8 @@ adc: IN1 1.000 V
 """
 
 BENCH_RUN = """\
-HWTEST START: Thermocouple U535 hardware test, 1 test(s): mcu
-HWTEST BOARD: board=Thermocouple U535; firmware=abc; sparkcore=0.1.0; benchmarks=2
+HWTEST START: M33 Fixture hardware test, 1 test(s): mcu
+HWTEST BOARD: board=M33 Fixture; firmware=abc; sparkcore=0.1.0; benchmarks=2
 [mcu] MCU ID
   ok    device ID 0x455
 [mcu] PASS (5 ms)

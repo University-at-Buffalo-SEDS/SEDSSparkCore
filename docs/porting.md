@@ -10,8 +10,11 @@ board. The line between them is three things:
 3. `spk_board_t`: the port operations, the memory regions and the benchmark
    hooks, passed to `spk_run()` from the board's `main()`.
 
-`boards/h7-prototype` is the complete reference port; `boards/thermocouple-u535`
-is a small skeleton that shows the same API on a Cortex-M33.
+SparkCore carries no board ports. The two ports are in their boards'
+repositories: H7-Prototype/HwTest (STM32H735, Cortex-M7: every module and
+benchmark) and Thermocouple-prototype/HwTest (STM32U535, Cortex-M33). The host
+tests use two small fixture ports instead (tests/fixtures/ports), and check
+real repositories when they are named in `SPARKCORE_BOARDS`.
 
 ## board.json
 
@@ -38,6 +41,10 @@ is a small skeleton that shows the same API on a Cortex-M33.
   "buses": [
     {"test": "sd", "what": "SDMMC1", "unit": "kHz", "max": 50000, "note": "..."}
   ],
+  "selections": [                          // named test sets: --all-sdmmc in ./build.py hwtest,
+    {"name": "all-sdmmc", "aliases": ["all-no-sd"],   // --select all-sdmmc in sparkcore.py
+     "base": "all", "exclude": ["sd"], "help": "as --all without the SD card"}
+  ],
   "benchmarks": [
     {"name": "storage", "help": "...", "requires": "sd", "timeout_s": 20}
   ]
@@ -47,11 +54,32 @@ is a small skeleton that shows the same API on a Cortex-M33.
 - Up to 16 tests and 16 benchmarks; names are `[a-z0-9-]`. A test `led-fun`
   calls `void test_led_fun_run(void)`.
 - `buses` lists every swept bus with the most its hardware supports. The
-  board's sweep tables must rise to exactly that value; the H7 port has a
-  host test that checks it (`tests/test_ports.py`).
+  board's sweep tables must rise to exactly that value; each board's own
+  tests check that (H7-Prototype `tests/test_hwtest.py`, Thermocouple-prototype
+  `tests/test_project.py`).
+- `selections` name test sets for the host tools: `base` is `all` (every
+  test that needs no wiring) or `full`, `exclude` leaves tests out. Names may
+  not repeat a test, `all` or `full`.
 - `requires` on a benchmark names tests that set the hardware up; the
   benchmark is skipped (with the reason) unless they passed since this boot
   (not before a watchdog reset).
+
+## What the board repository holds
+
+```
+HwTest/board.json             the manifest
+HwTest/src/*.c                test_<name>_run() per test, the port (spk_board_t), benchmark hooks
+HwTest/CMakeLists.txt         the image: CubeMX sources + sparkcore_add_hwtest()
+cmake/sparkcore_fetch.cmake   copy of cmake/sparkcore_fetch.cmake.example (SPARKCORE_REF: pinned commit)
+tools/hwtest.py               copy of tools/board_hwtest.py.example: finds SparkCore, nothing else
+```
+
+Its `./build.py hwtest` takes the options from `sparkcore.board.BoardTests`
+([host-tools.md](host-tools.md#in-a-board-repository)), builds the image,
+programs it (its own chip and power checks first) and runs SparkCore's host
+tool. Its tests check what is about its hardware (sweep tables against
+board.json, flash layout, clocks against CubeMX) and can call
+`sparkcore.board.port_problems()` and `sparkcore.safety.scan()`.
 
 ## CMake
 
@@ -125,28 +153,26 @@ A small block in RAM that survives a reset (`.noinit`, or a fixed address):
 which test or benchmark runs, the results so far and the sweep position. The
 runner owns it; the board only places it.
 
-## H7 Prototype and Thermocouple U535 mapping
+## The two ports, side by side
 
-| | H7 Prototype (reference) | Thermocouple U535 (skeleton) |
+| | H7 Prototype (H7-Prototype/HwTest) | Thermocouple Prototype (Thermocouple-prototype/HwTest) |
 |---|---|---|
-| core | Cortex-M7, 520 MHz (550 if CPUFREQ_BOOST is set) | Cortex-M33, MSIS 4 MHz in the skeleton (board: PLL 96 MHz) |
+| core | Cortex-M7, 520 MHz (550 if CPUFREQ_BOOST is set) | Cortex-M33, 48 MHz (8 MHz crystal, PLL) |
 | `write` | SWD link + USART2 (ST-Link V3 VCP) | SWD link |
 | SWD link base | 0x2001E000 (top 8 KiB of DTCM) | 0x20000400 (`BOARD_RAM_SWD_LINK`) |
 | report block | `.noinit` in AXI SRAM | 0x20000200 (`BOARD_RAM_HWTEST`), own linker region |
-| `millis` / `cycles` | HAL tick / DWT | SysTick / DWT |
-| watchdog | IWDG1, fed from the LED timer while `alive` is recent | IWDG, fed from SysTick while `alive` is recent |
-| `reset_by_watchdog` | RCC RSR IWDG1RSTF | RCC CSR IWDGRSTF |
+| `millis` / `cycles` | HAL tick / DWT | HAL tick / DWT |
+| watchdog | IWDG1, fed from the LED timer while `alive` is recent | IWDG (4 s), fed while tests make progress |
+| `reset_by_watchdog` | RCC RSR IWDG1RSTF | RCC CSR IWDGRSTF (or a saved crash record) |
 | `caches` | I- and D-cache | ICACHE |
 | `status`, `start` | 9 LEDs, software PWM | none (no LEDs) |
-| memory regions | ITCM, DTCM, AXI SRAM (free part), SRAM1/2, internal flash, HyperRAM, HyperFlash XIP | SRAM (free part), SRAM4, internal flash |
-| crypto hooks | HASH, CRYP, CRC, LaunchCore Ed25519 | software only (HASH not hooked up) |
-| DMA, ADC, storage | DMA1 mem2mem, TIM6/ADC1/DMA, SD card | none |
+| memory regions | ITCM, DTCM, AXI SRAM (free part), SRAM1/2, internal flash, HyperRAM, HyperFlash XIP | SRAM1/2 (free part), SRAM4, internal flash |
+| crypto hooks | HASH, CRYP, CRC, LaunchCore Ed25519 | HASH, CRC |
+| DMA, ADC, storage | DMA1 mem2mem, TIM6/ADC1/DMA, SD card | GPDMA mem2mem, ADC1 (VREFINT) by GPDMA; storage not applicable (no SD) |
+| frame codec | none in the test image (skips) | the board's link framing (CRC-32 frames, as on USB/SWD) |
 | bench IRQ line | SAI4 (unused) | FMAC (unused) |
-| tests | h7 rtc ram flash adc dac sd can header leds led-fun usb uart loop | mcu, can (echo only) |
-| test image | first two internal flash sectors (256 KiB); overwrites the bootloader | first 64 KiB of flash; overwrites the bootloader |
-
-What the Thermocouple board still needs for a full port is in
-`boards/thermocouple-u535/README.md`.
+| tests | h7 rtc ram flash adc dac sd can header leds led-fun usb uart loop | mcu lse adc supply input cj can gpio usb |
+| test image | first two internal flash sectors (256 KiB); overwrites the bootloader | first 128 KiB of flash; overwrites the first stage and the start of slot A |
 
 ## Hard rules for ports
 

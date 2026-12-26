@@ -1,13 +1,16 @@
 """sparkcore.py: build, flash, run, view and compare hardware test runs of a
 SparkCore board (docs/host-tools.md).
 
-    sparkcore.py run     --board boards/h7-prototype --all [--bench cpu memory | --all-bench]
+    sparkcore.py run     --board ../H7-Prototype/HwTest --all [--select all-sdmmc] [--bench cpu | --all-bench]
     sparkcore.py view    runs/H7-Prototype-....json
     sparkcore.py compare runs/a.json runs/b.json
-    sparkcore.py parse   --board boards/h7-prototype capture.log
-    sparkcore.py sim     --board boards/h7-prototype [--fail ram]
-    sparkcore.py build   --board boards/h7-prototype -B build/h7 --tests h7 ram -- -DH7_ROOT=...
-    sparkcore.py flash   --board boards/h7-prototype build/h7/H7-HwTest.bin
+    sparkcore.py parse   --board ../H7-Prototype/HwTest capture.log
+    sparkcore.py sim     --board ../Thermocouple-prototype/HwTest [--fail adc]
+    sparkcore.py build   --board <board>/HwTest -B build/hwtest h7 ram -- -DCMAKE_TOOLCHAIN_FILE=...
+    sparkcore.py flash   --board <board>/HwTest build/hwtest/H7-HwTest.bin
+
+A board is the folder with its board.json (in the board's repository, usually
+HwTest/); a board repository's ./build.py hwtest wraps these commands.
 
 Reporting goes over SWD by default (an ST-Link V2 has no UART); --uart DEV
 uses a serial port instead. Every run is saved as text and JSON (--runs)."""
@@ -42,9 +45,17 @@ def _save(report, mf, args, link: str) -> None:
     print(f"saved {text_path}\n      {json_path}")
 
 
+def _chosen(mf, args) -> list[str]:
+    """Named tests, --all/--full and the board.json selections (--select), in manifest order."""
+    picked = set(mf.select(args.tests, args.all, args.full, getattr(args, "without", ())))
+    for name in args.select:
+        picked |= set(mf.select_named(name))
+    return [name for name in mf.names if name in picked]
+
+
 def cmd_run(args) -> int:
     mf = _manifest(args)
-    names = mf.select(args.tests, args.all, args.full, args.without)
+    names = _chosen(mf, args)
     benches = mf.select_benches(args.bench, args.all_bench)
     if not names:
         print("choose tests: names, --all (no wiring needed) or --full", file=sys.stderr)
@@ -120,7 +131,7 @@ def cmd_sim(args) -> int:
 
 def cmd_build(args) -> int:
     mf = _manifest(args)
-    tests = mf.select(args.tests, args.all, args.full)
+    tests = _chosen(mf, args)
     benches = mf.select_benches(args.bench, args.all_bench)
     board_dir = Path(args.board)
     if board_dir.is_file():
@@ -166,6 +177,8 @@ def parser() -> argparse.ArgumentParser:
         sp.add_argument("tests", nargs="*", help="test names (board.json)")
         sp.add_argument("--all", action="store_true", help="every test that needs no wiring")
         sp.add_argument("--full", action="store_true", help="every test")
+        sp.add_argument("--select", action="append", default=[], metavar="NAME",
+                        help="a named test set of the board (board.json selections, e.g. all-sdmmc); repeatable")
         sp.add_argument("--bench", nargs="*", default=[], help="benchmarks (run only when every test passed)")
         sp.add_argument("--all-bench", action="store_true", help="every benchmark of the board")
 

@@ -9,7 +9,8 @@ board, probe or serial port was used.
 ## H7 HwTest against the SparkCore port
 
 Both images were built with all 14 tests: H7-Prototype's own `HwTest/` (at
-91f7363) and `boards/h7-prototype` here. Each ran for 40 s of simulated time,
+91f7363) and `boards/h7-prototype` here (SparkCore 0.1; the port is now only
+in H7-Prototype/HwTest). Each ran for 40 s of simulated time,
 and USART2 was recorded. The simulator has no TIM7, so the LED engine
 never feeds the watchdog. Every test that takes longer than the watchdog's
 4 s is cut off and reported as hung, and both images start again after a
@@ -44,4 +45,6 @@ images behave the same against the same models. Not modelled:
 
 Because tests fail, the benchmarks were skipped, and they did not run in the
 simulator. Their reference code is checked on the host (`tests/test_native.py`).
-The Thermocouple U535 skeleton was built, but it was not run in a simulator.
+The Thermocouple U535 skeleton (SparkCore 0.1; removed in 0.2, the board's
+real port is Thermocouple-prototype/HwTest) was built, but it was not run in a
+simulator.

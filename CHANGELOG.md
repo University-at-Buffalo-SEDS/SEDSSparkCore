@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.2.0
+
+SparkCore carries no board ports any more; each board keeps only its
+`board.json`, its test functions and its port, and gets everything else here.
+
+- Removed `boards/h7-prototype` (a copy of H7-Prototype's HwTest) and
+  `boards/thermocouple-u535` (a skeleton; the board's real port is
+  Thermocouple-prototype/HwTest). The host tests use two host-only fixture
+  ports instead (`tests/fixtures/ports`: Cortex-M7 and Cortex-M33, compiled
+  against the headers on the host), and check real board repositories named in
+  `SPARKCORE_BOARDS` (manifest against sources, simulated run, safety rules).
+  The board-specific checks (sweep tables, flash layout, CubeMX clocks) moved
+  into the boards' own tests.
+- `sparkcore.board.BoardTests`: the hardware test command a board repository's
+  `./build.py hwtest` hands over to: the options (`--all`, `--full`, the
+  board's selections, one `--<test>` each, `--bench`, `--all-bench`,
+  `--no-tui`, `--follow`), the selection, the needs warnings, the host tool
+  command line and the exit codes. `port_problems()` checks a port's manifest
+  against its C sources.
+- board.json `selections`: named test sets, e.g. `all-sdmmc` (`--all` without
+  the SD card test); `sparkcore.py run|build --select NAME`.
+- `sparkcore.safety`: the VREFBUF and option-byte rules as a check that board
+  repositories run over their hardware test sources too.
+- No change to the firmware side: runner, protocol, modules and benchmarks are
+  as in 0.1.1, so result lines and verdicts are unchanged.
+
 ## 0.1.1
 
 - `sparkcore_add_hwtest()` now links the benchmark library into

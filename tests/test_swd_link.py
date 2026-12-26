@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from support import CC, ROOT
+from support import CC, M7_BOARD, ROOT
 
 from sparkcore import link
 from sparkcore.manifest import load
@@ -182,7 +182,7 @@ class TwoChannelLayout(unittest.TestCase):
 
 class OpenOcdCommand(unittest.TestCase):
     def test_from_the_manifest(self):
-        mf = load(ROOT / "boards" / "h7-prototype")
+        mf = load(M7_BOARD)
         cmd = link.openocd_command("openocd", 6666, mf.openocd_interface, mf.openocd_target, "port=SWD sn=ABC")
         self.assertEqual(cmd[:6], ["openocd", "-f", "interface/stlink.cfg", "-c", "adapter serial ABC", "-f"])
         self.assertIn("target/stm32h7x.cfg", cmd)

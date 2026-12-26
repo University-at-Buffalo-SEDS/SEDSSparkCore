@@ -18,17 +18,17 @@ by `sparkcore.py compare`.
 Timing uses the cycle counter; each measurement repeats until it took at least
 a few hundred milliseconds, so short kernels are not lost in the overhead.
 
-| name | measures | board hooks | H7 | U535 skeleton |
+| name | measures | board hooks | H7 Prototype | Thermocouple Prototype (U535) |
 |---|---|---|---|---|
 | `cpu` | SparkMark iterations per second and per MHz; each iteration checked against its constant | none | yes | yes |
 | `memory` | read, write and exec (MB/s, MIPS) per region, caches on and off | `regions`, `caches` | ITCM, DTCM, AXI SRAM, SRAM1/2, internal flash, HyperRAM, HyperFlash XIP | SRAM, SRAM4, flash |
-| `crypto` | SHA-256, AES-128-ECB, CRC-32 in software and hardware (MB/s, results compared), signature check (verifies per second; a corrupted signature must be refused) | `sha256_hw`, `aes128_hw`, `crc32_hw`, `sig_verify` | HASH, CRYP, CRC, LaunchCore Ed25519 | software |
+| `crypto` | SHA-256, AES-128-ECB, CRC-32 in software and hardware (MB/s, results compared), signature check (verifies per second; a corrupted signature must be refused) | `sha256_hw`, `aes128_hw`, `crc32_hw`, `sig_verify` | HASH, CRYP, CRC, LaunchCore Ed25519 | HASH, CRC; AES and signature check in software only (no unit) |
 | `math` | float FIR (32 taps), biquad, 256-point FFT, Q15 dot product | none | yes | yes |
 | `irq` | interrupt latency: cycles from a software pend (NVIC STIR) to the handler, min/avg/max of 1000 | `irq_number` | SAI4 line | FMAC line |
-| `dma` | memory-to-memory DMA against memcpy on the same buffers | `dma_copy` | DMA1 | - |
-| `adc` | ADC to buffer by DMA at the fastest rate (rate reached), then block statistics on the CPU | `adc_capture` (requires the adc test) | TIM6 + ADC1 + DMA, 320 kS/s | - |
-| `storage` | SD block write and read (8 KiB transfers) in the 16 blocks below the sd test's last 4 KiB, saved and put back (a power cut during it can lose them), file writes | `block_*`, `file_write` (requires the sd test) | SD card | - |
-| `frame` | frame codec encode/decode of a 64-byte payload | `frame_encode`, `frame_decode` | not linked in HwTest (skips) | - |
+| `dma` | memory-to-memory DMA against memcpy on the same buffers | `dma_copy` | DMA1 | GPDMA1 channel 0 |
+| `adc` | ADC to buffer by DMA at the fastest rate (rate reached), then block statistics on the CPU | `adc_capture` (requires the adc test) | TIM6 + ADC1 + DMA, 320 kS/s | ADC1 continuous on VREFINT + GPDMA (VREF+ pin reference; VREFBUF stays off) |
+| `storage` | SD block write and read (8 KiB transfers) in the 16 blocks below the sd test's last 4 KiB, saved and put back (a power cut during it can lose them), file writes | `block_*`, `file_write` (requires the sd test) | SD card | not applicable: no SD card |
+| `frame` | frame codec encode/decode of a 64-byte payload | `frame_encode`, `frame_decode` | not linked in HwTest (skips) | the board's link framing (USB/SWD frames with CRC-32) |
 
 ## Memory
 

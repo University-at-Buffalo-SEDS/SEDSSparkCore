@@ -41,6 +41,18 @@ class Bench:
     timeout_s: float = BENCH_TIMEOUT_S
 
 
+@dataclass(frozen=True)
+class Selection:
+    """A named test set for the host tools (board.json "selections"), e.g.
+    all-sdmmc: --all without the SD card test. base is "all" (every test that
+    needs no wiring) or "full" (every test); exclude leaves tests out."""
+    name: str
+    help: str = ""
+    base: str = "all"
+    exclude: tuple = ()
+    aliases: tuple = ()
+
+
 @dataclass
 class Manifest:
     name: str
@@ -48,6 +60,7 @@ class Manifest:
     tests: list[Test]
     buses: list[Bus] = field(default_factory=list)
     benchmarks: list[Bench] = field(default_factory=list)
+    selections: list[Selection] = field(default_factory=list)
     mcu: str = ""
     device_id: Optional[int] = None
     flash_address: int = 0x08000000
@@ -92,6 +105,17 @@ class Manifest:
                 chosen.add(test.name)
         chosen -= set(without)
         return [name for name in self.names if name in chosen]
+
+    def selection(self, name: str) -> Optional[Selection]:
+        return next((sel for sel in self.selections if name == sel.name or name in sel.aliases), None)
+
+    def select_named(self, name: str, wanted: Iterable[str] = ()) -> list[str]:
+        """The tests of a board.json selection (plus wanted), in manifest order."""
+        sel = self.selection(name)
+        if sel is None:
+            known = " ".join(s.name for s in self.selections) or "none"
+            raise ValueError(f"unknown selection '{name}'; {self.name} has: {known}")
+        return self.select(wanted, everything=sel.base == "all", full=sel.base == "full", without=sel.exclude)
 
     def select_benches(self, wanted: Iterable[str] = (), everything: bool = False) -> list[str]:
         wanted = list(wanted)
@@ -139,9 +163,24 @@ def parse(data: dict, path: Optional[Path] = None) -> Manifest:
         for needed in filter(None, bench.requires.split(",")):
             if needed.strip() not in names:
                 raise ValueError(f"{path or 'manifest'}: benchmark '{bench.name}' requires unknown test '{needed}'")
+    selections = []
+    for sel in data.get("selections", []):
+        selection = Selection(name=sel["name"], help=sel.get("help", ""), base=sel.get("base", "all"),
+                              exclude=tuple(sel.get("exclude", [])), aliases=tuple(sel.get("aliases", [])))
+        if selection.base not in ("all", "full"):
+            raise ValueError(f"{path or 'manifest'}: selection '{selection.name}': base must be all or full")
+        for name in selection.exclude:
+            if name not in names:
+                raise ValueError(f"{path or 'manifest'}: selection '{selection.name}' excludes unknown test '{name}'")
+        taken = set(names) | {"all", "full"} | {n for s in selections for n in (s.name, *s.aliases)}
+        for name in (selection.name, *selection.aliases):
+            if name in taken:
+                raise ValueError(f"{path or 'manifest'}: selection name '{name}' is already a test or selection")
+        selections.append(selection)
     openocd = data.get("openocd", {})
     return Manifest(
         name=data["name"], project=data.get("project", data["name"]), tests=tests, buses=buses, benchmarks=benches,
+        selections=selections,
         mcu=data.get("mcu", ""), device_id=_int(data.get("device_id")),
         flash_address=_int(data.get("flash_address")) or 0x08000000, flash_note=data.get("flash_note", ""),
         power_note=data.get("power_note", ""),

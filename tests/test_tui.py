@@ -4,7 +4,7 @@ import unittest
 from types import SimpleNamespace
 
 from logs import BENCH_RUN, H7_RUN
-from support import H7_BOARD
+from support import M7_BOARD as H7_BOARD
 
 from sparkcore import tui
 from sparkcore.manifest import load
@@ -44,7 +44,7 @@ class Frame(unittest.TestCase):
     def test_shows_verdict_benchmarks_and_board(self):
         report = replay(BENCH_RUN.splitlines())
         rows = text(tui.frame(report, tui.View(), 120, 40, 100.0))
-        self.assertIn("Thermocouple U535 hardware test", rows[0])
+        self.assertIn("M33 Fixture hardware test", rows[0])
         self.assertTrue(any("PASS" in r and "benchmarks 1/2 done" in r for r in rows))
         self.assertTrue(any("BENCHMARKS" in r for r in rows))
         self.assertTrue(any("What the board sent" in r for r in rows))

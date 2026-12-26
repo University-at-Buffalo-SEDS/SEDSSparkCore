@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from logs import BENCH_RUN, H7_RUN
-from support import H7_BOARD, TC_BOARD
+from support import M7_BOARD as H7_BOARD, M33_BOARD as TC_BOARD
 
 from sparkcore import cli, runs
 from sparkcore.manifest import load
@@ -42,7 +42,7 @@ class SaveAndLoad(unittest.TestCase):
             self.assertNotEqual(json_path, again, "a second save does not overwrite the first")
             self.assertEqual(runs.load(json_path), rec)
             readable = text_path.read_text()
-            for needle in ("Thermocouple U535 hardware test: PASS", "firmware   abc", "sparkmark = 1234.5 iter/s",
+            for needle in ("M33 Fixture hardware test: PASS", "firmware   abc", "sparkmark = 1234.5 iter/s",
                            "memory   FAIL (hung)", "What the board sent", "ok    device ID 0x455"):
                 self.assertIn(needle, readable)
             report = runs.reopen(runs.load(json_path))

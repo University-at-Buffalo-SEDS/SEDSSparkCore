@@ -7,6 +7,7 @@ from __future__ import annotations
 import time
 from typing import Iterator, Optional
 
+from . import __version__
 from .manifest import Manifest
 
 
@@ -16,7 +17,7 @@ def script(manifest: Manifest, fail: Optional[str] = None, hang: Optional[str] =
     names = manifest.select(full=True)
     bench_names = manifest.bench_names if benches else []
     yield 0.2, f"HWTEST START: {manifest.name} hardware test, {len(names)} test(s): {' '.join(names)}"
-    yield 0.0, f"HWTEST BOARD: board={manifest.name}; firmware=sim; sparkcore=0.1.1; benchmarks={len(bench_names)}"
+    yield 0.0, f"HWTEST BOARD: board={manifest.name}; firmware=sim; sparkcore={__version__}; benchmarks={len(bench_names)}"
     results = {}
     for name in names:
         test = manifest.test(name)

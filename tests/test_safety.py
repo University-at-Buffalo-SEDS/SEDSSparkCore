@@ -1,4 +1,6 @@
-"""Hard rules (docs/safety.md), checked over every source in the repository:
+"""Hard rules (docs/safety.md, host/sparkcore/safety.py), checked over every
+source in the repository and over the board repositories given in
+SPARKCORE_BOARDS (see support.py):
 
 - VREFBUF is never used or enabled for the ADC (it damages the chip): no source
   may name or write it.
@@ -7,62 +9,45 @@
 
 Built images can be checked too: SPARKCORE_IMAGES=a.bin:b.bin (or .elf)."""
 import os
-import re
-import struct
 import unittest
 from pathlib import Path
 
-from support import ROOT
+from support import BOARDS, ROOT, real_boards
 
-SOURCE_SUFFIXES = {".c", ".h", ".s", ".S", ".ld", ".cmake", ".txt", ".py", ".json"}
-SKIP_DIRS = {".git", "build", "__pycache__", "runs"}
-# The two docs and this file explain the rules, so they name what they forbid.
-EXPLAINS = {Path("tests/test_safety.py"), Path("tests/test_runs.py")}  # the latter: refused arguments
+from sparkcore import safety
 
-VREFBUF = re.compile(r"VREFBUF|RCC_VREF_CLK|RCC_APB4(?:LP)?ENR_VREF|APB4_GRP1_PERIPH_VREF|0x58003C0|"
-                     r"RCC_APB3ENR_VREFEN|0x4600740|0x5600740", re.IGNORECASE)
-OPTION_BYTES = re.compile(r"OPTKEYR|OPTSR_PRG|OPTSR2_PRG|OPTCCR|OPTSTRT|OPTSTART|OPTLOCK|FLASH_OPT_?KEY|"
-                          r"OB_Unlock|OBProgram|OB_Launch|OBGetConfig|FLASH_OBProgramInitTypeDef|"
-                          r"0x08192A3B|0x4C5D6E7F|\s-ob\b", re.IGNORECASE)
-# The one allowed mention: reading the current option bytes (OPTSR*_CUR).
-OPTION_READ = re.compile(r"OPTSR2?_CUR")
-
-
-def sources():
-    for path in ROOT.rglob("*"):
-        rel = path.relative_to(ROOT)
-        if path.is_file() and path.suffix in SOURCE_SUFFIXES and not SKIP_DIRS & set(rel.parts) \
-                and rel not in EXPLAINS:
-            yield rel, path.read_text(errors="replace")
+# These explain the rules, so they name what they forbid.
+EXPLAINS = {Path("tests/test_safety.py"), Path("tests/test_runs.py"),  # the latter: refused arguments
+            Path("host/sparkcore/safety.py")}
 
 
 class Sources(unittest.TestCase):
-    def test_nothing_uses_vrefbuf(self):
-        found = [f"{rel}:{n}: {line.strip()}" for rel, text in sources()
-                 for n, line in enumerate(text.splitlines(), 1) if VREFBUF.search(line)]
-        self.assertEqual(found, [], "VREFBUF must never be used or enabled (it damages the ADC)")
+    def test_repository(self):
+        self.assertEqual(safety.scan(ROOT, explains=EXPLAINS), [])
 
-    def test_nothing_writes_option_bytes(self):
-        found = [f"{rel}:{n}: {line.strip()}" for rel, text in sources()
-                 for n, line in enumerate(text.splitlines(), 1)
-                 if OPTION_BYTES.search(line) and "FORBIDDEN_PROGRAMMER_ARGS" not in line]
-        self.assertEqual(found, [], "nothing may write option bytes")
+    def test_the_check_finds_what_it_must(self):
+        bad = [(Path("a.c"), "RCC->APB4ENR |= RCC_APB4ENR_VREFEN;"), (Path("b.c"), "FLASH->OPTKEYR = 0x08192A3B;"),
+               (Path("c.c"), "FLASH->OPTSR2_PRG |= FLASH_OPTSR2_CPUFREQ_BOOST;"), (Path("d.c"), "FLASH->OPTSR2_CUR = 1;"),
+               (Path("e.sh"), "STM32_Programmer_CLI -c port=SWD -ob nSWBOOT0=0")]
+        self.assertEqual(len({line.split(":")[0] for line in safety.problems(bad)}), 5)
+        self.assertEqual(safety.problems([(Path("f.c"), "if (FLASH->OPTSR2_CUR & FLASH_OPTSR2_CPUFREQ_BOOST)")]), [])
 
-    def test_option_bytes_only_read(self):
-        for rel, text in sources():
-            if rel.suffix not in (".c", ".h"):
-                continue
-            for n, line in enumerate(text.splitlines(), 1):
-                if "OPTSR" in line:
-                    self.assertRegex(line, OPTION_READ, f"{rel}:{n}")
-                    self.assertNotRegex(line, r"OPTSR2?_CUR\s*(?:[|&^+-]?=)(?!=)", f"{rel}:{n}: written")
+    def test_fixture_ports(self):
+        for board in BOARDS:
+            self.assertEqual(safety.scan(board), [], board.name)
+
+    def test_board_repositories(self):
+        """The hardware test sources of the boards in SPARKCORE_BOARDS."""
+        boards = real_boards()
+        if not boards:
+            self.skipTest("set SPARKCORE_BOARDS to check board repositories")
+        for board in boards:
+            self.assertEqual(safety.scan(board), [], board)
 
     def test_the_rules_are_documented(self):
-        safety = (ROOT / "docs" / "safety.md").read_text()
-        self.assertIn("VREFBUF", safety)
-        self.assertIn("option bytes", safety)
-        h7 = (ROOT / "boards" / "h7-prototype" / "README.md").read_text()
-        self.assertIn("6 to 8.4 V, never above 10 V", h7)
+        doc = (ROOT / "docs" / "safety.md").read_text()
+        self.assertIn("VREFBUF", doc)
+        self.assertIn("option bytes", doc)
 
 
 class Images(unittest.TestCase):
@@ -73,9 +58,7 @@ class Images(unittest.TestCase):
         if not images:
             self.skipTest("set SPARKCORE_IMAGES to check built images")
         for image in images:
-            data = image.read_bytes()
-            for value in (0x58003C00, 0x46007400, 0x56007400, 0x08192A3B, 0x4C5D6E7F):
-                self.assertNotIn(struct.pack("<I", value), data, f"{image}: 0x{value:08X}")
+            self.assertEqual(safety.image_problems(image), [])
 
 
 if __name__ == "__main__":

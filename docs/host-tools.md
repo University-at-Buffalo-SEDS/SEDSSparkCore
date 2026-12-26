@@ -6,18 +6,21 @@ only. pyserial is needed only for `--uart`; OpenOCD for the SWD link.
 ## Commands
 
 ```sh
-tools/sparkcore.py run     --board boards/h7-prototype --all [--bench cpu memory | --all-bench]
+tools/sparkcore.py run     --board ../H7-Prototype/HwTest --all [--select all-sdmmc] [--bench cpu memory | --all-bench]
 tools/sparkcore.py run     --board ... h7 ram flash --uart /dev/ttyACM0
 tools/sparkcore.py view    runs/<run>.json            # live view of a saved run (--text: print it)
 tools/sparkcore.py compare runs/<a>.json runs/<b>.json
 tools/sparkcore.py parse   --board ... capture.log    # save a captured log as a run
 tools/sparkcore.py sim     --board ... [--fail ram] [--hang flash] [--no-bench] [--speed 4]
-tools/sparkcore.py build   --board ... -B build/h7 --all --all-bench -- -DH7_ROOT=... -DCMAKE_TOOLCHAIN_FILE=...
-tools/sparkcore.py flash   --board ... build/h7/H7-HwTest.bin [--connect "port=SWD sn=..."]
+tools/sparkcore.py build   --board ... -B build/hwtest --all --all-bench -- -DCMAKE_TOOLCHAIN_FILE=...
+tools/sparkcore.py flash   --board ... build/hwtest/H7-HwTest.bin [--connect "port=SWD sn=..."]
 ```
 
+- `--board` is the folder with the board's board.json, in the board's own
+  repository (usually `HwTest/`).
 - Test selection: names, `--all` (every test that needs no wiring), `--full`
-  (every test), `--without`; tests marked `only_by_name` come only when named.
+  (every test), `--select NAME` (a board.json selection, e.g. `all-sdmmc`;
+  repeatable), `--without`; tests marked `only_by_name` come only when named.
   The image on the board must have been built with the same tests.
 - Exit codes: 0 PASS, 1 FAIL, 3 INCOMPLETE, 4 no verdict, 2 usage.
 - `flash` writes the image at the manifest's `flash_address` with
@@ -86,4 +89,29 @@ benchmark number with its change in percent.
 
 `sim` plays a scripted run of any manifest through the live view or the plain
 monitor, with a failing or hanging test on request. The host tests use the
-same script for every board in `boards/`.
+same script for the fixture ports and for every board named in
+`SPARKCORE_BOARDS`.
+
+## In a board repository
+
+A board's `./build.py hwtest` uses `sparkcore.board.BoardTests`
+(`host/sparkcore/board.py`), so the hardware test command is the same on every
+board. The board's `tools/hwtest.py` only finds SparkCore (`--sparkcore DIR`,
+`$SPARKCORE_DIR`, or the commit pinned in `cmake/sparkcore_fetch.cmake`,
+cached in `.deps/sparkcore-<commit>` and fetched there on first use) and hands
+over its `board.json`:
+
+```python
+board = BoardTests(REPO_ROOT / "HwTest", sparkcore_dir)
+board.add_arguments(parser)            # --all, --full, selections, --<test>, --bench, --all-bench, --no-tui, --follow
+names, benches = board.chosen(args)    # manifest order; ValueError for unknown names
+board.needs(names)                     # "usb: a USB data cable ..." for the wiring a test needs
+cmd = board.run_command(names, benches, runs, uart=..., connect=..., plain=..., follow=...)
+board.verdict(code)                    # PASS, FAIL, INCOMPLETE; None for no verdict (4)
+board.port_problems()                  # manifest against the C sources, for the board's tests
+```
+
+The board keeps building the image (its CMake calls `sparkcore_add_hwtest()`),
+programming it and the checks it makes first (chip ID, power). Its tests can
+use `sparkcore.board.port_problems()` and `sparkcore.safety.scan()` on its
+`HwTest/` folder.
