@@ -97,6 +97,15 @@ class BoardCommand(unittest.TestCase):
                        "--follow"):
             self.assertIn(option, text)
 
+    def test_help_text(self):
+        """--full names the optional hardware, an only-by-name note is said once, and benchmark
+        helps join without a stray full stop."""
+        actions = {a.dest: a.help for a in self.parser._actions}
+        self.assertTrue(actions["full"].endswith("and an SD card"), actions["full"])
+        self.assertEqual(actions["hw_led_fun"].lower().count("only when"), 1, actions["hw_led_fun"])
+        self.assertNotIn(".;", actions["bench"])
+        self.assertIn("cpu: ", actions["bench"])
+
     def test_selection(self):
         mf = self.board.manifest
         self.assertEqual(self.chosen("--sd", "--h7"), (["h7", "sd"], []))  # manifest order
@@ -170,10 +179,40 @@ class BoardShim(unittest.TestCase):
                 shim.find_sparkcore(fetch=False)
             with self.assertRaises(LookupError):
                 shim.find_sparkcore(repo)  # not a SparkCore checkout
-            board = shim.board(ROOT)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                board = shim.board(ROOT)
             self.assertEqual(board.names, load(M33_BOARD).names)
             self.assertEqual(board.sparkcore_dir, ROOT)
             self.assertEqual(board.port_problems(), [])
+            # An override is announced, with whether it is the pinned commit.
+            self.assertIn(f"SparkCore from --sparkcore: {ROOT}, not the pinned abababababab", err.getvalue())
+            with contextlib.redirect_stderr(io.StringIO()) as quiet:
+                shim.find_sparkcore(ROOT, quiet=True)
+            self.assertEqual(quiet.getvalue(), "")
+
+            help_text = shim.offline_help()  # -h before SparkCore is here
+            for test in load(M33_BOARD).tests:
+                self.assertIn(f"--{test.name}", help_text)
+            self.assertIn("abababababab is not here yet", help_text)
+
+            # The cache is used only at exactly the pinned commit.
+            cache = shim.cache_dir()
+            for part in ("host/sparkcore/board.py", "cmake/sparkcore.cmake"):
+                (cache / part).parent.mkdir(parents=True, exist_ok=True)
+                (cache / part).write_text("")
+            git = ["git", "-C", str(cache), "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+            subprocess.run([*git, "init", "-q"], check=True)
+            subprocess.run([*git, "add", "-A"], check=True)
+            subprocess.run([*git, "commit", "-q", "-m", "x"], check=True)
+            with mock.patch.dict(os.environ, {"SPARKCORE_DIR": ""}), \
+                    self.assertRaisesRegex(LookupError, "not at the pinned commit"):
+                shim.find_sparkcore(fetch=False)
+            head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+            (repo / "cmake" / "sparkcore_fetch.cmake").write_text(fetch.replace("0" * 40, head))
+            cache.rename(shim.cache_dir())
+            with mock.patch.dict(os.environ, {"SPARKCORE_DIR": ""}):
+                self.assertEqual(shim.find_sparkcore(fetch=False), shim.cache_dir())
 
 
 if __name__ == "__main__":

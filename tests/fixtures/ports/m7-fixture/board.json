@@ -27,7 +27,7 @@
     {"name": "header", "what": "GPIO header shorts",
      "help": "GPIO header: shorts to the rails and to each other."},
     {"name": "led-fun", "what": "light show", "only_by_name": true, "timeout_s": 150,
-     "help": "Light show; tests nothing the others do not."},
+     "help": "Light show; tests nothing the others do not. Only when asked for."},
     {"name": "usb", "what": "USB enumeration", "needs": "a USB data cable to a computer", "timeout_s": 30,
      "help": "USB: a computer enumerates the board."},
     {"name": "uart", "what": "UART loop-back", "needs": "a loop-back jumper",

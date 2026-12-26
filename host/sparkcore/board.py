@@ -78,18 +78,22 @@ class BoardTests:
             tests.add_argument(*(f"--{n}" for n in (sel.name, *sel.aliases)), dest=f"select_{_dest(sel.name)}",
                                action="store_true", help=text)
         wired = mf.needs(mf.names)
-        tests.add_argument("--full", action="store_true",
-                           help="every test, also those that need wiring" + (": " + "; ".join(wired) if wired else ""))
+        optional = [t.optional_hardware for t in mf.tests if t.optional_hardware]
+        full = "every test, also those that need wiring" + (": " + "; ".join(wired) if wired else "")
+        if optional:  # skipped (INCOMPLETE) without it
+            full += ("; and " if wired else ": with ") + " and ".join(optional)
+        tests.add_argument("--full", action="store_true", help=full)
         for test in mf.tests:
             text = test.help or test.what
             if test.needs:
                 text += f" Needs {test.needs}."
-            if test.only_by_name:
+            if test.only_by_name and "only when" not in text.lower():
                 text += " Only when named."
             tests.add_argument(f"--{test.name}", dest=self.prefix + _dest(test.name), action="store_true", help=text)
         bench = parser.add_argument_group("benchmarks (run only when every chosen test passed)")
         bench.add_argument("--bench", nargs="+", choices=mf.bench_names, metavar="NAME",
-                           help="; ".join(f"{b.name}: {b.help}" + (f" (needs the {b.requires} test)" if b.requires else "")
+                           help="; ".join(f"{b.name}: {b.help.rstrip('.')}"
+                                          + (f" (needs the {b.requires} test)" if b.requires else "")
                                           for b in mf.benchmarks) or "this board has none")
         bench.add_argument("--all-bench", action="store_true", help="every benchmark of the board")
         report = parser.add_argument_group("report")

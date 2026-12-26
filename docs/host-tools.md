@@ -99,7 +99,10 @@ A board's `./build.py hwtest` uses `sparkcore.board.BoardTests`
 board. The board's `tools/hwtest.py` only finds SparkCore (`--sparkcore DIR`,
 `$SPARKCORE_DIR`, or the commit pinned in `cmake/sparkcore_fetch.cmake`,
 cached in `.deps/sparkcore-<commit>` and fetched there on first use) and hands
-over its `board.json`:
+over its `board.json`. An override (`--sparkcore`, `$SPARKCORE_DIR`) is printed
+on stderr with whether it is the pinned commit. The cache is used, by the shim
+and by the CMake build, only when its HEAD is exactly the pinned commit;
+otherwise both stop and say to delete it.
 
 ```python
 board = BoardTests(REPO_ROOT / "HwTest", sparkcore_dir)
