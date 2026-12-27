@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-#define SPARKCORE_VERSION "0.2.0"
+#define SPARKCORE_VERSION "0.2.1"
 
 #define SPK_PRINTF(a, b) __attribute__((format(printf, a, b)))
 

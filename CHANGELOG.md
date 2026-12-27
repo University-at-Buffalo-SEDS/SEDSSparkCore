@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - Host tests pass with a temporary folder behind a symlink (macOS's default
   TMPDIR, /var/folders under /private/var): the board shim test compares
