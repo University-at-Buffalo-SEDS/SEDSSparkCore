@@ -30,10 +30,11 @@ License: GPLv2 (as SEDS LaunchCore and SEDSnet). Nothing vendored; see
 
 These hold in the code, the docs and the tests ([docs/safety.md](docs/safety.md)):
 
-- VREFBUF is never used or enabled for the ADC: it damages the chip.
-  `tests/test_safety.py` fails if any source names it.
-- Nothing writes option bytes. The H7 core clock goes to 550 MHz only when
-  CPUFREQ_BOOST is already set; SparkCore only reads it.
+- Nothing writes option bytes, on any board. The H7 core clock goes to 550 MHz
+  only when CPUFREQ_BOOST is already set; SparkCore only reads it.
+  `tests/test_safety.py` fails if any source writes them.
+- Rules that belong to one board's circuit live in that board's repository,
+  not here.
 - Every bus is swept slowest to fastest up to the maximum the hardware
   supports (the maximum is in `board.json`; the tables are checked against it).
 

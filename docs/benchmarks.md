@@ -26,7 +26,7 @@ a few hundred milliseconds, so short kernels are not lost in the overhead.
 | `math` | float FIR (32 taps), biquad, 256-point FFT, Q15 dot product | none | yes | yes |
 | `irq` | interrupt latency: cycles from a software pend (NVIC STIR) to the handler, min/avg/max of 1000 | `irq_number` | SAI4 line | FMAC line |
 | `dma` | memory-to-memory DMA against memcpy on the same buffers | `dma_copy` | DMA1 | GPDMA1 channel 0 |
-| `adc` | ADC to buffer by DMA at the fastest rate (rate reached), then block statistics on the CPU | `adc_capture` (requires the adc test) | TIM6 + ADC1 + DMA, 320 kS/s | ADC1 continuous on VREFINT + GPDMA (VREF+ pin reference; VREFBUF stays off) |
+| `adc` | ADC to buffer by DMA at the fastest rate (rate reached), then block statistics on the CPU | `adc_capture` (requires the adc test) | TIM6 + ADC1 + DMA, 320 kS/s | ADC1 continuous on VREFINT + GPDMA (VREF+ pin reference) |
 | `storage` | SD block write and read (8 KiB transfers) in the 16 blocks below the sd test's last 4 KiB, saved and put back (a power cut during it can lose them), file writes | `block_*`, `file_write` (requires the sd test) | SD card | not applicable: no SD card |
 | `frame` | frame codec encode/decode of a 64-byte payload | `frame_encode`, `frame_decode` | not linked in HwTest (skips) | the board's link framing (USB/SWD frames with CRC-32) |
 

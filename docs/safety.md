@@ -1,18 +1,9 @@
 # Safety rules
 
 SparkCore runs on real flight hardware. These rules are part of the framework,
-not of a board; ports must keep them and the host tests check them.
-
-## VREFBUF is never used
-
-Never use or enable VREFBUF for the ADC: it damages the chip. Boards with an
-external reference (H7 Prototype: REF3430, 3.000 V on VREF+) measure that
-reference against the factory-calibrated internal reference; boards without
-one use VDDA. No source in SparkCore names VREFBUF, its clock enable or its
-address, and `tests/test_safety.py` fails if one does (the same check as
-H7-Prototype's `test_regeneration_safety.py`, extended to the STM32U5
-register names and addresses). `SPARKCORE_IMAGES=a.bin:b.bin` makes the test
-also search built images for the VREFBUF addresses.
+not of a board; ports must keep them and the host tests check them. They
+hold for every board. A rule that comes from one board's circuit belongs to
+that board's repository and its own tests, not to SparkCore.
 
 ## Option bytes are never written
 
@@ -22,7 +13,7 @@ flash command refuses option-byte, read-protection and erase (`-e all`)
 arguments, so the provisioning record and persist sectors are never mass-erased. The H7 core
 clock sweep goes to 550 MHz only when CPUFREQ_BOOST is already set; the test
 reads `FLASH->OPTSR2_CUR` and otherwise stops at the firmware's 520 MHz with a
-LIMIT line. `tests/test_safety.py` checks the sources (only `OPTSR*_CUR`
+LIMIT line. `tests/test_safety.py` checks the sources of every board (only `OPTSR*_CUR`
 reads are allowed) and, with `SPARKCORE_IMAGES`, the images for the option
 keys.
 

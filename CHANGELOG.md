@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `sparkcore.safety` no longer checks VREFBUF, in sources or images:
+  board-specific rules such as the H7 Prototype's VREFBUF ban live in that
+  board's repo. The option-byte rule is unchanged and holds for every board.
+
 ## 0.2.0
 
 SparkCore carries no board ports any more; each board keeps only its

@@ -3,7 +3,7 @@
 The first version was checked in Renode 1.16.1, with the STM32H7 models of the
 SEDS FirmwareSimulator (OCTOSPI with HyperFlash
 and HyperRAM, IWDG1 with its reset flag, HASH, RNG, the RTC handshake, USART2
-and a VREFBUF write guard). Renode ran sealed off (bwrap, no network). No
+and the board's register guards). Renode ran sealed off (bwrap, no network). No
 board, probe or serial port was used.
 
 ## H7 HwTest against the SparkCore port
@@ -28,7 +28,7 @@ passes:
 Everything else matches line by line: every check, every hang that the
 watchdog caught with its `HWTEST RESUME` (h7, rtc, leds and led-fun, all
 caused by the missing TIM7), the summary and `HWTEST RESULT: FAIL (1 passed, 12 failed, 1 skipped)`. The
-VREFBUF guard counted no writes from either image. The host tool parses the
+board's register guards counted no writes from either image. The host tool parses the
 recording into a saved run (`sparkcore.py parse`).
 
 ## What the simulator does not cover

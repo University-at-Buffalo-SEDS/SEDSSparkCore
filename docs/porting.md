@@ -176,10 +176,10 @@ runner owns it; the board only places it.
 
 ## Hard rules for ports
 
-- Never use or enable VREFBUF. Boards with an external reference (H7: REF3430)
-  measure it; boards without one use VDDA.
-- Never write option bytes, also not "temporarily". Read them if a test
-  depends on them.
+- Never write option bytes, also not "temporarily", on any board. Read them if
+  a test depends on them.
+- A rule that comes from the board's own circuit is checked by the board's
+  own tests, not by SparkCore.
 - Sweep every bus from its slowest step to the most the hardware supports, and
   put that maximum in `board.json`.
 - A test that changes a clock puts it back before it returns, also on failure.
