@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Host tests pass with a temporary folder behind a symlink (macOS's default
+  TMPDIR, /var/folders under /private/var): the board shim test compares
+  resolved paths, and a test covers it on every host.
 - `sparkcore.safety` no longer checks VREFBUF, in sources or images:
   board-specific rules such as the H7 Prototype's VREFBUF ban live in that
   board's repo. The option-byte rule is unchanged and holds for every board.

@@ -163,7 +163,9 @@ class BoardShim(unittest.TestCase):
         import importlib.util
         import shutil
         with tempfile.TemporaryDirectory() as directory:
-            repo = Path(directory)
+            # Resolved: the shim resolves its own path, and the temporary folder can sit behind a
+            # symlink (macOS: TMPDIR under /var, which is /private/var).
+            repo = Path(directory).resolve()
             shutil.copytree(M33_BOARD, repo / "HwTest")
             (repo / "tools").mkdir()
             shutil.copy(ROOT / "tools" / "board_hwtest.py.example", repo / "tools" / "hwtest.py")
@@ -213,6 +215,15 @@ class BoardShim(unittest.TestCase):
             cache.rename(shim.cache_dir())
             with mock.patch.dict(os.environ, {"SPARKCORE_DIR": ""}):
                 self.assertEqual(shim.find_sparkcore(fetch=False), shim.cache_dir())
+
+    def test_behind_a_symlinked_temporary_folder(self):
+        """The same with the temporary folder reached through a symlink, as macOS's default TMPDIR is."""
+        with tempfile.TemporaryDirectory() as directory:
+            target, link = Path(directory, "target"), Path(directory, "link")
+            target.mkdir()
+            link.symlink_to(target, target_is_directory=True)
+            with mock.patch.object(tempfile, "tempdir", str(link)):
+                self.test_in_a_board_repository()
 
 
 if __name__ == "__main__":
